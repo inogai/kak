@@ -63,7 +63,13 @@
             export KAKOUNE_CONFIG_DIR="$kak_cfg"
             export TMUX_TMPDIR="$state_dir/tmux"
 
-            exec tmux -S "$state_dir/tmux/tmux.sock" -f /dev/null new-session -A -s kak -- kak "$@"
+            cat > "$state_dir/tmux/tmux.conf" <<'EOF'
+            set -g default-terminal "tmux-256color"
+            set -as terminal-features ",*:RGB"
+            set -g escape-time 0
+            EOF
+
+            exec tmux -S "$state_dir/tmux/tmux.sock" -f "$state_dir/tmux/tmux.conf" new-session -A -s kak -- kak "$@"
           '';
         };
     in

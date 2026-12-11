@@ -1,10 +1,39 @@
+colorscheme moegi
+
 # LSP (kakoune-lsp)
-eval %sh{kak-lsp}
+eval %sh{ kak-lsp }
 lsp-enable
-map global user l ':enter-user-mode lsp<ret>' -docstring 'LSP mode'
+hook global WinSetOption filetype=.* %{
+  hook window -group semantic-tokens BufReload .* %{ try lsp-semantic-tokens }
+  hook window -group semantic-tokens NormalIdle .* %{ try lsp-semantic-tokens }
+  hook window -group semantic-tokens InsertIdle .* %{ try lsp-semantic-tokens }
+  hook -once -always window WinSetOption filetype=.* %{
+    remove-hooks window semantic-tokens
+  }
+}
 
 # Tree-sitter (kak-tree-sitter)
-eval %sh{kak-tree-sitter -dks --init "$kak_session"}
+eval %sh{ kak-tree-sitter -dks --init "$kak_session" }
+try %{ tree-sitter-session-begin }
+
+# Map tree-sitter faces to standard Kakoune faces so themes/default colors apply
+set-face global ts_attribute attribute
+set-face global ts_comment comment
+set-face global ts_constant value
+set-face global ts_constructor type
+set-face global ts_error error
+set-face global ts_function function
+set-face global ts_include module
+set-face global ts_keyword keyword
+set-face global ts_label meta
+set-face global ts_namespace module
+set-face global ts_operator operator
+set-face global ts_punctuation operator
+set-face global ts_special builtin
+set-face global ts_string string
+set-face global ts_tag meta
+set-face global ts_type type
+set-face global ts_variable variable
 
 # Simple fzf picker: pick <title> <input-cmd> <action> [fzf-args...]
 define-command -params 3.. pick %{
@@ -42,12 +71,11 @@ define-command pick-grep %{
 }
 
 declare-user-mode fzf
-map global user f ': enter-user-mode fzf<ret>' -docstring 'fzf pickers'
 map global fzf f ': pick-files<ret>' -docstring 'files'
 map global fzf b ': pick-buffers<ret>' -docstring 'buffers'
 map global fzf g ': pick-grep<ret>' -docstring 'grep'
 
-# Double space as file picker
-declare-user-mode space
-map global normal <space> ': enter-user-mode space<ret>' -docstring 'space leader'
-map global space <space> ': pick-files<ret>' -docstring 'find file'
+# User mode (<space> in Kakoune)
+map global user <space> ': pick-files<ret>' -docstring 'find file'
+map global user f ': enter-user-mode fzf<ret>' -docstring 'fzf pickers'
+map global user l ': enter-user-mode lsp<ret>' -docstring 'LSP mode'
