@@ -28,12 +28,12 @@ try %{
   }
 
   declare-user-mode fzf
-}
 
-# Hot-reload command and auto-reload on saving .kak config/colors
-define-command -override reload -docstring 'Reload kakrc and moegi colorscheme' %{
-  source "%val{config}/kakrc"
-  echo -markup "{Information}Reloaded kakrc & moegi"
+  # Defined once so re-sourcing kakrc inside reload never mutates reload mid-execution
+  define-command reload -docstring 'Reload kakrc and moegi colorscheme' %{
+    source "%val{config}/kakrc"
+    echo -markup "{Information}Reloaded kakrc & moegi"
+  }
 }
 
 remove-hooks global kakrc-reload
