@@ -16,6 +16,14 @@ hook global WinSetOption filetype=.* %{
 eval %sh{ kak-tree-sitter -dks --init "$kak_session" }
 try %{ tree-sitter-session-begin }
 
+hook global WinDisplay .* %{
+  nop %sh{
+    log="${XDG_STATE_HOME:-$PWD/.sandbox/xdg/state}/highlight-diag.log"
+    printf "buf=%s ft=%s ts_lang=%s\n" "$kak_bufname" "$kak_opt_filetype" "$kak_opt_tree_sitter_lang" >> "$log"
+  }
+  try %{ eval -buffer *debug* %{ write -force "/Users/inogai/code/kak/.sandbox/xdg/state/kak-debug.log" } }
+}
+
 # Map tree-sitter faces to standard Kakoune faces so themes/default colors apply
 set-face global ts_attribute attribute
 set-face global ts_comment comment
