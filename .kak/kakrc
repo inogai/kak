@@ -1,0 +1,53 @@
+# LSP (kakoune-lsp)
+eval %sh{kak-lsp}
+lsp-enable
+map global user l ':enter-user-mode lsp<ret>' -docstring 'LSP mode'
+
+# Tree-sitter (kak-tree-sitter)
+eval %sh{kak-tree-sitter -dks --init "$kak_session"}
+
+# Simple fzf picker: pick <title> <input-cmd> <action> [fzf-args...]
+define-command -params 3.. pick %{
+  nop %sh{
+    title="$1"
+    input_cmd="$2"
+    action="$3"
+    shift 3
+    (
+      eval "$input_cmd" | "$kak_config/pick" "$kak_session" "$kak_client" "$title" "$action" "$@"
+    ) >/dev/null 2>&1 </dev/null &
+  }
+}
+
+define-command pick-files %{
+  pick "Files" "fd --type f --strip-cwd-prefix" "edit" \
+    --preview "bat --color=always --style=numbers --line-range=:200 {}"
+}
+
+define-command pick-buffers %{
+  nop %sh{
+    (
+      eval set -- "$kak_quoted_buflist"
+      printf '%s\n' "$@" | "$kak_config/pick" "$kak_session" "$kak_client" "Buffers" "buffer" \
+        --preview "bat --color=always --style=numbers --line-range=:200 {}"
+    ) >/dev/null 2>&1 </dev/null &
+  }
+}
+
+define-command pick-grep %{
+  pick "Grep" "rg --column --line-number --no-heading --color=never --smart-case ." "jump" \
+    --delimiter=: --with-nth=1,2,4.. \
+    --preview "bat --color=always --style=numbers --highlight-line {2} {1}" \
+    --preview-window="right,55%,border-line,+{2}/2"
+}
+
+declare-user-mode fzf
+map global user f ': enter-user-mode fzf<ret>' -docstring 'fzf pickers'
+map global fzf f ': pick-files<ret>' -docstring 'files'
+map global fzf b ': pick-buffers<ret>' -docstring 'buffers'
+map global fzf g ': pick-grep<ret>' -docstring 'grep'
+
+# Double space as file picker
+declare-user-mode space
+map global normal <space> ': enter-user-mode space<ret>' -docstring 'space leader'
+map global space <space> ': pick-files<ret>' -docstring 'find file'

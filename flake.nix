@@ -1,0 +1,104 @@
+{
+  description = "DevShell and isolated entrypoint for trying Kakoune";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/9a6cbf4722bdbbef65f9e0400452ca088e31dc4b";
+  };
+
+  outputs =
+    { nixpkgs, ... }:
+    let
+      systems = [
+        "x86_64-linux"
+        "aarch64-darwin"
+      ];
+      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+
+      mkKakTry =
+        pkgs:
+        let
+          defaultKakConfig = ./.kak;
+        in
+        pkgs.writeShellApplication {
+          name = "kak-try";
+          runtimeInputs = with pkgs; [
+            kakoune
+            kakoune-lsp
+            kak-tree-sitter
+            tmux
+            fzf
+            fd
+            ripgrep
+            bat
+            go
+            gopls
+            nil
+          ];
+
+          text = ''
+            set -euo pipefail
+
+            if [ -d "$PWD/.kak" ]; then
+              state_dir="$PWD/.sandbox"
+              kak_cfg="$PWD/.kak"
+            else
+              state_dir="$PWD/.kak-sandbox"
+              kak_cfg="${defaultKakConfig}"
+            fi
+
+            mkdir -p \
+              "$state_dir/home" \
+              "$state_dir/xdg/config" \
+              "$state_dir/xdg/data" \
+              "$state_dir/xdg/state" \
+              "$state_dir/xdg/cache" \
+              "$state_dir/tmux"
+            chmod 700 "$state_dir/home" "$state_dir/tmux"
+
+            export HOME="$state_dir/home"
+            export XDG_CONFIG_HOME="$state_dir/xdg/config"
+            export XDG_DATA_HOME="$state_dir/xdg/data"
+            export XDG_STATE_HOME="$state_dir/xdg/state"
+            export XDG_CACHE_HOME="$state_dir/xdg/cache"
+            export KAKOUNE_CONFIG_DIR="$kak_cfg"
+            export TMUX_TMPDIR="$state_dir/tmux"
+
+            exec tmux -S "$state_dir/tmux/tmux.sock" -f /dev/null new-session -A -s kak -- kak "$@"
+          '';
+        };
+    in
+    {
+      packages = forAllSystems (pkgs: {
+        default = mkKakTry pkgs;
+        kak-try = mkKakTry pkgs;
+      });
+
+      apps = forAllSystems (pkgs: {
+        default = {
+          type = "app";
+          program = "${mkKakTry pkgs}/bin/kak-try";
+        };
+      });
+
+      devShells = forAllSystems (pkgs: {
+        default = pkgs.mkShell {
+          packages = with pkgs; [
+            (mkKakTry pkgs)
+            kakoune
+            kakoune-lsp
+            kak-tree-sitter
+            tmux
+            fzf
+            fd
+            ripgrep
+            bat
+            go
+            gopls
+            nil
+          ];
+        };
+      });
+
+      formatter = forAllSystems (pkgs: pkgs.nixfmt);
+    };
+}
