@@ -181,6 +181,7 @@ define-command -override -hidden space-hint-menu %{
   info -markup -title "space" -- "\
 {rgb:5fb5be+b}<space>{rgb:a0a5d6}  find file
 {rgb:5fb5be+b}f{rgb:a0a5d6}        fzf pickers
+{rgb:5fb5be+b}k{rgb:a0a5d6}        LSP hover
 {rgb:5fb5be+b}l{rgb:a0a5d6}        LSP mode
 {rgb:5fb5be+b}r{rgb:a0a5d6}        LSP rename"
   on-key %{
@@ -189,6 +190,7 @@ define-command -override -hidden space-hint-menu %{
       case "$kak_key" in
         '<space>') echo "pick-files" ;;
         f) echo "fzf-hint-menu" ;;
+        k) echo "lsp-hover" ;;
         l) echo "lsp-hint-menu" ;;
         r) echo "lsp-rename-prompt" ;;
       esac
@@ -199,6 +201,11 @@ define-command -override -hidden space-hint-menu %{
 # User mode (<space> in Kakoune)
 map global user <space> ': pick-files<ret>' -docstring 'find file'
 map global user f ': enter-user-mode fzf<ret>' -docstring 'fzf pickers'
+map global user k ': lsp-hover<ret>' -docstring 'LSP hover'
 map global user l ': enter-user-mode lsp<ret>' -docstring 'LSP mode'
 map global user r ': lsp-rename-prompt<ret>' -docstring 'LSP rename'
 map global normal <space> ': space-hint-menu<ret>' -docstring 'leader'
+
+# Goto mode (g)
+map global goto d '<esc>: lsp-definition<ret>' -docstring 'definition'
+map global goto r '<esc>: lsp-references<ret>' -docstring 'references'
