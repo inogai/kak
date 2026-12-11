@@ -230,7 +230,7 @@ define-command -override -hidden next-bracket-menu %{
         '<esc>') ;;
         d) echo 'try %{ lsp-find-error --include-warnings } catch %{ lsp-find-error }' ;;
         e) echo 'lsp-find-error' ;;
-        "'") echo 'execute-keys "]\x27"' ;;
+        "'") echo "execute-keys \"]'\"" ;;
         '"') echo "execute-keys ']\"'" ;;
         *) printf "execute-keys ']%s'\n" "$kak_key" ;;
       esac
@@ -245,7 +245,7 @@ define-command -override -hidden prev-bracket-menu %{
         '<esc>') ;;
         d) echo 'try %{ lsp-find-error --previous --include-warnings } catch %{ lsp-find-error --previous }' ;;
         e) echo 'lsp-find-error --previous' ;;
-        "'") echo 'execute-keys "[\x27"' ;;
+        "'") echo "execute-keys \"['\"" ;;
         '"') echo "execute-keys '[\"'" ;;
         *) printf "execute-keys '[%s'\n" "$kak_key" ;;
       esac
