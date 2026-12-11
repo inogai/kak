@@ -23,8 +23,8 @@ try %{
   declare-user-mode fzf
 }
 
-# Diagnostic: dump highlighters & debug buffer on WinDisplay
-hook -group diag global WinDisplay .* %{
+# Diagnostic: dump highlighters & debug buffer on reload or first NormalIdle
+define-command -override -hidden dump-highlight-diag %{
   debug highlighters
   nop %sh{
     log="${XDG_STATE_HOME:-$PWD/.sandbox/xdg/state}/highlight-diag.log"
@@ -33,10 +33,15 @@ hook -group diag global WinDisplay .* %{
   try %{ eval -buffer *debug* %{ write -force "/Users/inogai/code/kak/.sandbox/xdg/state/kak-debug.log" } }
 }
 
+remove-hooks global diag
+hook -group diag global WinDisplay .* %{ dump-highlight-diag }
+hook -once -group diag global NormalIdle .* %{ dump-highlight-diag }
+
 # Hot-reload command and auto-reload on saving .kak config/colors
 define-command -override reload -docstring 'Reload kakrc and moegi colorscheme' %{
   source "%val{config}/kakrc"
   colorscheme moegi
+  dump-highlight-diag
   echo -markup "{Information}Reloaded kakrc & moegi"
 }
 
