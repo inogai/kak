@@ -40,6 +40,17 @@ remove-hooks global kakrc-reload
 hook -group kakrc-reload global BufWritePost .*/\.kak/(kakrc|colors/.*\.kak) %{
   reload
 }
+hook -group kakrc-reload global FocusIn .* %{
+  evaluate-commands %sh{
+    stamp="${XDG_STATE_HOME:-$PWD/.sandbox/xdg/state}/kakrc.reload.stamp"
+    if [ ! -e "$stamp" ]; then
+      touch "$stamp"
+    elif [ -n "$(find "$kak_config" -maxdepth 2 -type f -newer "$stamp" 2>/dev/null)" ]; then
+      touch "$stamp"
+      echo reload
+    fi
+  }
+}
 
 # Simple fzf picker: pick <title> <input-cmd> <action> [fzf-args...]
 define-command -override -params 3.. pick %{
@@ -84,4 +95,4 @@ map global fzf g ': pick-grep<ret>' -docstring 'grep'
 map global user <space> ': pick-files<ret>' -docstring 'find file'
 map global user f ': enter-user-mode fzf<ret>' -docstring 'fzf pickers'
 map global user l ': enter-user-mode lsp<ret>' -docstring 'LSP mode'
-map global user r ': reload<ret>' -docstring 'reload config'
+map global user r ': lsp-rename-prompt<ret>' -docstring 'LSP rename'
