@@ -92,8 +92,90 @@ map global fzf f ': pick-files<ret>' -docstring 'files'
 map global fzf b ': pick-buffers<ret>' -docstring 'buffers'
 map global fzf g ': pick-grep<ret>' -docstring 'grep'
 
+# Two-tone mapping hint menus (key: cyan #5fb5be, desc: pale #a0a5d6)
+define-command -override -hidden fzf-hint-menu %{
+  info -markup -title "fzf" -- "\
+{rgb:5fb5be+b}f{rgb:a0a5d6}  files
+{rgb:5fb5be+b}b{rgb:a0a5d6}  buffers
+{rgb:5fb5be+b}g{rgb:a0a5d6}  grep"
+  on-key %{
+    info
+    evaluate-commands %sh{
+      case "$kak_key" in
+        f) echo "pick-files" ;;
+        b) echo "pick-buffers" ;;
+        g) echo "pick-grep" ;;
+      esac
+    }
+  }
+}
+
+define-command -override -hidden lsp-hint-menu %{
+  info -markup -title "lsp" -- "\
+{rgb:5fb5be+b}d{rgb:a0a5d6} definition     {rgb:5fb5be+b}a{rgb:a0a5d6} code actions
+{rgb:5fb5be+b}r{rgb:a0a5d6} references     {rgb:5fb5be+b}f{rgb:a0a5d6} format
+{rgb:5fb5be+b}R{rgb:a0a5d6} rename         {rgb:5fb5be+b}={rgb:a0a5d6} range format
+{rgb:5fb5be+b}h{rgb:a0a5d6} hover          {rgb:5fb5be+b}i{rgb:a0a5d6} implementation
+{rgb:5fb5be+b}H{rgb:a0a5d6} hover buffer   {rgb:5fb5be+b}y{rgb:a0a5d6} type definition
+{rgb:5fb5be+b}s{rgb:a0a5d6} goto symbol    {rgb:5fb5be+b}S{rgb:a0a5d6} list symbols
+{rgb:5fb5be+b}o{rgb:a0a5d6} project sym    {rgb:5fb5be+b}e{rgb:a0a5d6} diagnostics
+{rgb:5fb5be+b}n{rgb:a0a5d6} next error     {rgb:5fb5be+b}p{rgb:a0a5d6} prev error
+{rgb:5fb5be+b}j{rgb:a0a5d6} outgoing calls {rgb:5fb5be+b}k{rgb:a0a5d6} incoming calls
+{rgb:5fb5be+b}l{rgb:a0a5d6} code lens      {rgb:5fb5be+b}c{rgb:a0a5d6} capabilities
+{rgb:5fb5be+b}v{rgb:a0a5d6} select range   {rgb:5fb5be+b}q{rgb:a0a5d6} disable LSP"
+  on-key %{
+    info
+    evaluate-commands %sh{
+      case "$kak_key" in
+        a) echo "lsp-code-actions" ;;
+        c) echo "lsp-capabilities" ;;
+        d) echo "lsp-definition" ;;
+        e) echo "lsp-diagnostics" ;;
+        f) echo "lsp-formatting" ;;
+        h) echo "lsp-hover" ;;
+        H) echo "lsp-hover-buffer" ;;
+        i) echo "lsp-implementation" ;;
+        j) echo "lsp-outgoing-calls" ;;
+        k) echo "lsp-incoming-calls" ;;
+        l) echo "lsp-code-lens" ;;
+        o) echo "lsp-workspace-symbol-incr" ;;
+        n) echo "lsp-find-error" ;;
+        p) echo "lsp-find-error --previous" ;;
+        q) echo "lsp-disable" ;;
+        r) echo "lsp-references" ;;
+        R) echo "lsp-rename-prompt" ;;
+        s) echo "lsp-goto-document-symbol" ;;
+        S) echo "lsp-document-symbol" ;;
+        v) echo "lsp-selection-range" ;;
+        y) echo "lsp-type-definition" ;;
+        '=') echo "lsp-range-formatting" ;;
+      esac
+    }
+  }
+}
+
+define-command -override -hidden space-hint-menu %{
+  info -markup -title "space" -- "\
+{rgb:5fb5be+b}<space>{rgb:a0a5d6}  find file
+{rgb:5fb5be+b}f{rgb:a0a5d6}        fzf pickers
+{rgb:5fb5be+b}l{rgb:a0a5d6}        LSP mode
+{rgb:5fb5be+b}r{rgb:a0a5d6}        LSP rename"
+  on-key %{
+    info
+    evaluate-commands %sh{
+      case "$kak_key" in
+        '<space>') echo "pick-files" ;;
+        f) echo "fzf-hint-menu" ;;
+        l) echo "lsp-hint-menu" ;;
+        r) echo "lsp-rename-prompt" ;;
+      esac
+    }
+  }
+}
+
 # User mode (<space> in Kakoune)
 map global user <space> ': pick-files<ret>' -docstring 'find file'
 map global user f ': enter-user-mode fzf<ret>' -docstring 'fzf pickers'
 map global user l ': enter-user-mode lsp<ret>' -docstring 'LSP mode'
 map global user r ': lsp-rename-prompt<ret>' -docstring 'LSP rename'
+map global normal <space> ': space-hint-menu<ret>' -docstring 'leader'
