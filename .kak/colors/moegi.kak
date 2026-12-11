@@ -66,10 +66,8 @@ set-face global MatchingChar rgb:66b395,rgb:364e44+b
 set-face global Whitespace rgb:303030,rgb:202020
 set-face global BufferPadding rgb:303030,rgb:202020
 
-# Rainbow delimiters
-set-face global Rainbow0 rgb:f6c177
-set-face global Rainbow1 rgb:ed9cc2
-set-face global Rainbow2 rgb:5fb5be
-set-face global Rainbow3 rgb:74ccaa
-set-face global Rainbow4 rgb:f3a580
-set-face global Rainbow5 rgb:a0a5d6
+# Rainbow delimiters (from Moegi Dark VSCode editorBracketHighlight)
+set-face global Rainbow0 rgb:b5a165
+set-face global Rainbow1 rgb:5e9c84
+set-face global Rainbow2 rgb:8e7395
+set-face global Rainbow3 rgb:5a7aaa

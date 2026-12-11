@@ -42,13 +42,13 @@ define-command -override -hidden rainbow-update %{
               }
             }
             if (c == "(" || c == "[" || c == "{") {
-              face = "Rainbow" (depth % 6)
+              face = "Rainbow" (depth % 4)
               out = out " " NR "." i "+1|" face
               depth++
             } else if (c == ")" || c == "]" || c == "}") {
               if (depth > 0) {
                 depth--
-                face = "Rainbow" (depth % 6)
+                face = "Rainbow" (depth % 4)
               } else {
                 face = "DiagnosticError"
               }
