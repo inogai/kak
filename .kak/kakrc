@@ -1,4 +1,5 @@
 colorscheme moegi
+set-option global ui_options terminal_assistant=none terminal_info_max_width=60
 
 # One-time plugin & mode initialization (safe for hot-reload)
 try %{
