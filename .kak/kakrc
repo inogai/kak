@@ -23,12 +23,14 @@ try %{
   declare-user-mode fzf
 }
 
-# Diagnostic: dump highlighters & debug buffer on reload or first NormalIdle
+# Diagnostic: dump options, faces & debug buffer on reload or first NormalIdle
 define-command -override -hidden dump-highlight-diag %{
-  debug highlighters
+  try %{ debug options }
+  try %{ debug faces }
   nop %sh{
     log="${XDG_STATE_HOME:-$PWD/.sandbox/xdg/state}/highlight-diag.log"
-    printf "buf=%s ft=%s semtok=%s\n" "$kak_bufname" "$kak_opt_filetype" "$kak_opt_lsp_semantic_tokens_ranges" >> "$log"
+    printf "buf=%s ft=%s semtok=%s ts=%s\n" \
+      "$kak_bufname" "$kak_opt_filetype" "$kak_opt_lsp_semantic_tokens_ranges" "$kak_opt_tree_sitter_hl_ranges" >> "$log"
   }
   try %{ eval -buffer *debug* %{ write -force "/Users/inogai/code/kak/.sandbox/xdg/state/kak-debug.log" } }
 }
