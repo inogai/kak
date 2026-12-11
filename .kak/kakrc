@@ -1,4 +1,3 @@
-colorscheme moegi
 set-option global ui_options terminal_assistant=none terminal_info_max_width=60
 add-highlighter -override global/show-matching show-matching
 add-highlighter -override global/number-lines number-lines -relative -hlcursor -separator '  '
