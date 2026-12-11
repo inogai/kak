@@ -224,11 +224,15 @@ map global goto r '<esc>: lsp-references<ret>' -docstring 'references'
 try %{ lsp-inlay-diagnostics-enable global }
 
 define-command -override -hidden next-bracket-menu %{
+  info -markup -title "]" -- "\
+{rgb:5fb5be+b}d{rgb:a0a5d6}  next diagnostic   {rgb:5fb5be+b}b{rgb:a0a5d6}  ( ... )
+{rgb:5fb5be+b}e{rgb:a0a5d6}  next error        {rgb:5fb5be+b}B{rgb:a0a5d6}  { ... }
+{rgb:5fb5be+b}p{rgb:a0a5d6}  paragraph         {rgb:5fb5be+b}r{rgb:a0a5d6}  [ ... ]"
   on-key %{
+    info
     evaluate-commands %sh{
       case "$kak_key" in
-        d) echo "lsp-find-error --include-warnings" ;;
-        e) echo "lsp-find-error" ;;
+        d|e) echo "lsp-find-error" ;;
         '"') echo "execute-keys ']\"'" ;;
         *) printf "execute-keys ']%s'\n" "$kak_key" ;;
       esac
@@ -237,11 +241,15 @@ define-command -override -hidden next-bracket-menu %{
 }
 
 define-command -override -hidden prev-bracket-menu %{
+  info -markup -title "[" -- "\
+{rgb:5fb5be+b}d{rgb:a0a5d6}  prev diagnostic   {rgb:5fb5be+b}b{rgb:a0a5d6}  ( ... )
+{rgb:5fb5be+b}e{rgb:a0a5d6}  prev error        {rgb:5fb5be+b}B{rgb:a0a5d6}  { ... }
+{rgb:5fb5be+b}p{rgb:a0a5d6}  paragraph         {rgb:5fb5be+b}r{rgb:a0a5d6}  [ ... ]"
   on-key %{
+    info
     evaluate-commands %sh{
       case "$kak_key" in
-        d) echo "lsp-find-error --previous --include-warnings" ;;
-        e) echo "lsp-find-error --previous" ;;
+        d|e) echo "lsp-find-error --previous" ;;
         '"') echo "execute-keys '[\"'" ;;
         *) printf "execute-keys '[%s'\n" "$kak_key" ;;
       esac
