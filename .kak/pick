@@ -9,9 +9,13 @@ shift 4
 
 export FZF_DEFAULT_OPTS=""
 
-selected=$(
+state_dir="${XDG_STATE_HOME:-$PWD/.sandbox/xdg/state}"
+mkdir -p "$state_dir"
+
+out=$(
   fzf --tmux 80%,70% \
     --ansi \
+    --print-query \
     --highlight-line \
     --layout=reverse \
     --border=rounded \
@@ -22,8 +26,12 @@ selected=$(
     --pointer='▌' \
     --preview-window='right,55%,border-line' \
     --color='bg:#181818,fg:#cccccc,bg+:#181818,fg+:#dddddd:reverse,gutter:#181818,preview-bg:#181818,border:#444444,preview-border:#444444,separator:#444444,hl:#66b395,hl+:#66b395:reverse:bold:underline,label:#9d9d9d,header:#9d9d9d,info:#777777,pointer:#ff8787,prompt:#ff8787,marker:#66b395,spinner:#ff8787' \
-    "$@" || true
-)
+    "$@"
+) || exit 0
+
+query=$(printf '%s\n' "$out" | sed -n '1p')
+selected=$(printf '%s\n' "$out" | sed -n '2p')
+printf '%s' "$query" > "$state_dir/last-picker.query"
 
 [ -n "$selected" ] || exit 0
 
@@ -40,7 +48,38 @@ case "$action" in
     file=$(printf "%s" "$selected" | cut -d: -f1)
     line=$(printf "%s" "$selected" | cut -d: -f2)
     col=$(printf "%s" "$selected" | cut -d: -f3)
+    [ -n "$col" ] || col=1
     cmd="edit '$(esc "$file")' $line $col"
+    ;;
+  jump-line)
+    line=$(printf "%s" "$selected" | cut -d: -f1 | tr -dc '0-9')
+    [ -n "$line" ] || exit 0
+    cmd="execute-keys '${line}g'"
+    ;;
+  git-status)
+    file=$(printf "%s" "$selected" | sed 's/^...//; s/.* -> //')
+    cmd="edit '$(esc "$file")'"
+    ;;
+  git-show)
+    hash=$(printf "%s" "$selected" | awk '{print $1}')
+    cmd="git-show-commit '$(esc "$hash")'"
+    ;;
+  git-checkout)
+    branch=$(printf "%s" "$selected" | sed 's/^[* ]*//; s|^remotes/origin/||' | awk '{print $1}')
+    cmd="git-checkout-branch '$(esc "$branch")'"
+    ;;
+  doc)
+    cmd="doc '$(esc "$selected")'"
+    ;;
+  colorscheme)
+    cmd="colorscheme '$(esc "$selected")'"
+    ;;
+  cmd)
+    cmd="$selected"
+    ;;
+  paste-reg)
+    reg=$(printf "%s" "$selected" | cut -d: -f1)
+    cmd="execute-keys '\"${reg}p'"
     ;;
   *)
     cmd="$action '$(esc "$selected")'"
