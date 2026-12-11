@@ -64,6 +64,9 @@ try %{
   }
 }
 
+# Apply colorscheme after kak-lsp so Moegi faces override kak-lsp defaults
+colorscheme moegi
+
 remove-hooks global kakrc-reload
 hook -group kakrc-reload global BufWritePost .*/\.kak/.*\.kak %{
   reload
