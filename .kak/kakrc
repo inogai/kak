@@ -225,9 +225,9 @@ try %{ lsp-inlay-diagnostics-enable global }
 
 define-command -override -hidden next-bracket-menu %{
   info -markup -title "]" -- "\
-{rgb:5fb5be+b}d{rgb:a0a5d6}  next diagnostic   {rgb:5fb5be+b}b{rgb:a0a5d6}  ( ... )
-{rgb:5fb5be+b}e{rgb:a0a5d6}  next error        {rgb:5fb5be+b}B{rgb:a0a5d6}  { ... }
-{rgb:5fb5be+b}p{rgb:a0a5d6}  paragraph         {rgb:5fb5be+b}r{rgb:a0a5d6}  [ ... ]"
+{rgb:5fb5be+b}d{rgb:a0a5d6}  next diagnostic   {rgb:5fb5be+b}b{rgb:a0a5d6}  parens ()
+{rgb:5fb5be+b}e{rgb:a0a5d6}  next error        {rgb:5fb5be+b}B{rgb:a0a5d6}  braces
+{rgb:5fb5be+b}p{rgb:a0a5d6}  paragraph         {rgb:5fb5be+b}r{rgb:a0a5d6}  brackets []"
   on-key %{
     info
     evaluate-commands %sh{
@@ -242,9 +242,9 @@ define-command -override -hidden next-bracket-menu %{
 
 define-command -override -hidden prev-bracket-menu %{
   info -markup -title "[" -- "\
-{rgb:5fb5be+b}d{rgb:a0a5d6}  prev diagnostic   {rgb:5fb5be+b}b{rgb:a0a5d6}  ( ... )
-{rgb:5fb5be+b}e{rgb:a0a5d6}  prev error        {rgb:5fb5be+b}B{rgb:a0a5d6}  { ... }
-{rgb:5fb5be+b}p{rgb:a0a5d6}  paragraph         {rgb:5fb5be+b}r{rgb:a0a5d6}  [ ... ]"
+{rgb:5fb5be+b}d{rgb:a0a5d6}  prev diagnostic   {rgb:5fb5be+b}b{rgb:a0a5d6}  parens ()
+{rgb:5fb5be+b}e{rgb:a0a5d6}  prev error        {rgb:5fb5be+b}B{rgb:a0a5d6}  braces
+{rgb:5fb5be+b}p{rgb:a0a5d6}  paragraph         {rgb:5fb5be+b}r{rgb:a0a5d6}  brackets []"
   on-key %{
     info
     evaluate-commands %sh{
