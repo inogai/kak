@@ -38,9 +38,9 @@ set-face global LineNumbersWrapped rgb:444444,rgb:202020
 set-face global MenuForeground rgb:dddddd,rgb:333333+b
 set-face global MenuBackground rgb:cccccc,rgb:2a2a2a
 set-face global MenuInfo rgb:777777,rgb:2a2a2a
-set-face global Information rgb:cccccc,rgb:2a2a2a
-set-face global InlineInformation rgb:5fb5be,rgb:2a2a2a
-set-face global InfoDefault Information
+set-face global Information rgb:f3a580,rgb:181818
+set-face global InlineInformation rgb:5fb5be,rgb:181818
+set-face global InfoDefault rgb:cccccc,rgb:2a2a2a
 set-face global InfoMono rgb:f3a580+b
 set-face global InfoHeader rgb:74ccaa+b
 set-face global InfoBullet rgb:ed9cc2
