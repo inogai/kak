@@ -220,42 +220,12 @@ map global normal <space> ': space-hint-menu<ret>' -docstring 'leader'
 map global goto d '<esc>: lsp-definition<ret>' -docstring 'definition'
 map global goto r '<esc>: lsp-references<ret>' -docstring 'references'
 
-# Inline diagnostics & Helix/Neovim-style diagnostic navigation
+# Inline diagnostics & native object-mode LSP navigation ([, ], {, }, <a-i>, <a-a>)
 try %{ lsp-inlay-diagnostics-enable global }
-
-define-command -override -hidden next-bracket-menu %{
-  info -markup -title "]" -- "\
-{rgb:5fb5be+b}d{rgb:a0a5d6}  next diagnostic   {rgb:5fb5be+b}b{rgb:a0a5d6}  parens ()
-{rgb:5fb5be+b}e{rgb:a0a5d6}  next error        {rgb:5fb5be+b}B{rgb:a0a5d6}  braces
-{rgb:5fb5be+b}p{rgb:a0a5d6}  paragraph         {rgb:5fb5be+b}r{rgb:a0a5d6}  brackets []"
-  on-key %{
-    info
-    evaluate-commands %sh{
-      case "$kak_key" in
-        d|e) echo "lsp-find-error" ;;
-        '"') echo "execute-keys ']\"'" ;;
-        *) printf "execute-keys ']%s'\n" "$kak_key" ;;
-      esac
-    }
-  }
-}
-
-define-command -override -hidden prev-bracket-menu %{
-  info -markup -title "[" -- "\
-{rgb:5fb5be+b}d{rgb:a0a5d6}  prev diagnostic   {rgb:5fb5be+b}b{rgb:a0a5d6}  parens ()
-{rgb:5fb5be+b}e{rgb:a0a5d6}  prev error        {rgb:5fb5be+b}B{rgb:a0a5d6}  braces
-{rgb:5fb5be+b}p{rgb:a0a5d6}  paragraph         {rgb:5fb5be+b}r{rgb:a0a5d6}  brackets []"
-  on-key %{
-    info
-    evaluate-commands %sh{
-      case "$kak_key" in
-        d|e) echo "lsp-find-error --previous" ;;
-        '"') echo "execute-keys '[\"'" ;;
-        *) printf "execute-keys '[%s'\n" "$kak_key" ;;
-      esac
-    }
-  }
-}
-
-map global normal ']' ': next-bracket-menu<ret>' -docstring 'next object/diagnostic'
-map global normal '[' ': prev-bracket-menu<ret>' -docstring 'prev object/diagnostic'
+try %{ unmap global normal ']' }
+try %{ unmap global normal '[' }
+map global object d '<a-semicolon>lsp-diagnostic-object error warning<ret>' -docstring 'LSP errors and warnings'
+map global object D '<a-semicolon>lsp-diagnostic-object error<ret>' -docstring 'LSP errors'
+map global object f '<a-semicolon>lsp-object Function Method<ret>' -docstring 'LSP function or method'
+map global object t '<a-semicolon>lsp-object Class Interface Module Namespace Struct<ret>' -docstring 'LSP class or module'
+map global object a '<a-semicolon>lsp-object<ret>' -docstring 'LSP any symbol'
