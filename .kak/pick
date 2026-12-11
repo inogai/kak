@@ -17,7 +17,6 @@ selected=$(
     --border=rounded \
     --border-label=" $title " \
     --border-label-pos=3 \
-    --margin=1,2 \
     --info=inline-right \
     --prompt='❯ ' \
     --pointer='▌' \

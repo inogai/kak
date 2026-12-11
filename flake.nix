@@ -67,6 +67,8 @@
             set -g default-terminal "tmux-256color"
             set -as terminal-features ",*:RGB"
             set -g escape-time 0
+            set -g popup-style "bg=#181818"
+            set -g popup-border-style "fg=#181818,bg=#181818"
             EOF
 
             exec tmux -S "$state_dir/tmux/tmux.sock" -f "$state_dir/tmux/tmux.conf" new-session -A -s kak -- kak "$@"
