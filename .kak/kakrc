@@ -1,6 +1,7 @@
 colorscheme moegi
 set-option global ui_options terminal_assistant=none terminal_info_max_width=60
 add-highlighter -override global/show-matching show-matching
+add-highlighter -override global/number-lines number-lines -relative -hlcursor -separator '  '
 source "%val{config}/rainbow.kak"
 source "%val{config}/indent.kak"
 try %{ declare-option -hidden str mode_label "NOR" }
@@ -219,7 +220,32 @@ map global goto r '<esc>: lsp-references<ret>' -docstring 'references'
 
 # Inline diagnostics & Helix/Neovim-style diagnostic navigation
 try %{ lsp-inlay-diagnostics-enable global }
-map global normal ']d' ': lsp-find-error --include-warnings<ret>' -docstring 'next diagnostic'
-map global normal '[d' ': lsp-find-error --previous --include-warnings<ret>' -docstring 'prev diagnostic'
-map global normal ']e' ': lsp-find-error<ret>' -docstring 'next error'
-map global normal '[e' ': lsp-find-error --previous<ret>' -docstring 'prev error'
+
+define-command -override -hidden next-bracket-menu %{
+  on-key %{
+    evaluate-commands %sh{
+      case "$kak_key" in
+        d) echo "lsp-find-error --include-warnings" ;;
+        e) echo "lsp-find-error" ;;
+        '"') echo "execute-keys ']\"'" ;;
+        *) printf "execute-keys ']%s'\n" "$kak_key" ;;
+      esac
+    }
+  }
+}
+
+define-command -override -hidden prev-bracket-menu %{
+  on-key %{
+    evaluate-commands %sh{
+      case "$kak_key" in
+        d) echo "lsp-find-error --previous --include-warnings" ;;
+        e) echo "lsp-find-error --previous" ;;
+        '"') echo "execute-keys '[\"'" ;;
+        *) printf "execute-keys '[%s'\n" "$kak_key" ;;
+      esac
+    }
+  }
+}
+
+map global normal ']' ': next-bracket-menu<ret>' -docstring 'next object/diagnostic'
+map global normal '[' ': prev-bracket-menu<ret>' -docstring 'prev object/diagnostic'

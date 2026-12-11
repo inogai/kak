@@ -54,10 +54,10 @@ set-face global InfoDiagnosticWarning rgb:e7d38f
 set-face global InfoDiagnosticInformation rgb:66b395
 set-face global InfoDiagnosticHint rgb:5fb5be
 set-face global Error rgb:181818,rgb:ff8787+b
-set-face global DiagnosticError rgb:ff8787+c
-set-face global DiagnosticWarning rgb:e7d38f+c
-set-face global DiagnosticInfo rgb:7098d4+c
-set-face global DiagnosticHint rgb:5fb5be+c
+set-face global DiagnosticError rgb:ff8787+u
+set-face global DiagnosticWarning rgb:e7d38f+u
+set-face global DiagnosticInfo rgb:7098d4+u
+set-face global DiagnosticHint rgb:5fb5be+u
 set-face global LineFlagError rgb:ff8787,rgb:202020
 set-face global LineFlagWarning rgb:e7d38f,rgb:202020
 set-face global LineFlagInfo rgb:7098d4,rgb:202020
