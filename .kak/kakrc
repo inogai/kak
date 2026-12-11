@@ -27,6 +27,10 @@ try %{
   # LSP (kakoune-lsp)
   eval %sh{ kak-lsp }
   lsp-enable
+  set-option global lsp_diagnostic_line_error_sign '●'
+  set-option global lsp_diagnostic_line_warning_sign '▲'
+  set-option global lsp_diagnostic_line_info_sign '◆'
+  set-option global lsp_diagnostic_line_hint_sign '▪'
 
   hook global BufCreate .*\.lock$ %{
     set-option buffer filetype json
@@ -180,6 +184,7 @@ define-command -override -hidden lsp-hint-menu %{
 define-command -override -hidden space-hint-menu %{
   info -markup -title "space" -- "\
 {rgb:5fb5be+b}<space>{rgb:a0a5d6}  find file
+{rgb:5fb5be+b}d{rgb:a0a5d6}        diagnostics
 {rgb:5fb5be+b}f{rgb:a0a5d6}        fzf pickers
 {rgb:5fb5be+b}k{rgb:a0a5d6}        LSP hover
 {rgb:5fb5be+b}l{rgb:a0a5d6}        LSP mode
@@ -189,6 +194,7 @@ define-command -override -hidden space-hint-menu %{
     evaluate-commands %sh{
       case "$kak_key" in
         '<space>') echo "pick-files" ;;
+        d) echo "lsp-diagnostics" ;;
         f) echo "fzf-hint-menu" ;;
         k) echo "lsp-hover" ;;
         l) echo "lsp-hint-menu" ;;
@@ -200,6 +206,7 @@ define-command -override -hidden space-hint-menu %{
 
 # User mode (<space> in Kakoune)
 map global user <space> ': pick-files<ret>' -docstring 'find file'
+map global user d ': lsp-diagnostics<ret>' -docstring 'diagnostics'
 map global user f ': enter-user-mode fzf<ret>' -docstring 'fzf pickers'
 map global user k ': lsp-hover<ret>' -docstring 'LSP hover'
 map global user l ': enter-user-mode lsp<ret>' -docstring 'LSP mode'
@@ -209,3 +216,10 @@ map global normal <space> ': space-hint-menu<ret>' -docstring 'leader'
 # Goto mode (g)
 map global goto d '<esc>: lsp-definition<ret>' -docstring 'definition'
 map global goto r '<esc>: lsp-references<ret>' -docstring 'references'
+
+# Inline diagnostics & Helix/Neovim-style diagnostic navigation
+try %{ lsp-inlay-diagnostics-enable global }
+map global normal ']d' ': lsp-find-error --include-warnings<ret>' -docstring 'next diagnostic'
+map global normal '[d' ': lsp-find-error --previous --include-warnings<ret>' -docstring 'prev diagnostic'
+map global normal ']e' ': lsp-find-error<ret>' -docstring 'next error'
+map global normal '[e' ': lsp-find-error --previous<ret>' -docstring 'prev error'
