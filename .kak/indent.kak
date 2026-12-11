@@ -15,17 +15,26 @@ define-command -override -hidden indent-update %{
         exit 0
       fi
       [ "${#kak_selection}" -gt 200000 ] && exit 0
-      printf '%s' "$kak_selection" | LC_ALL=C awk -v ts="$kak_timestamp" -v iw="$iw" '
-        BEGIN { out = "" }
+      printf '%s' "$kak_selection" | LC_ALL=C awk -v ts="$kak_timestamp" -v cfg_iw="$iw" '
+        BEGIN { min_sp = 0 }
         {
           if (match($0, /^ +/)) {
             sp = RLENGTH
-            for (col = 1; col <= sp; col += iw) {
-              out = out " " NR "." col "+1|{Whitespace}▏"
+            lines[NR] = sp
+            if (sp >= 2 && sp <= 8 && (min_sp == 0 || sp < min_sp)) {
+              min_sp = sp
             }
           }
         }
         END {
+          iw = (min_sp > 0 ? min_sp : cfg_iw)
+          out = ""
+          for (ln in lines) {
+            sp = lines[ln]
+            for (col = 1; col <= sp; col += iw) {
+              out = out " " ln "." col "+1|{Whitespace}▏"
+            }
+          }
           printf "set-option buffer indent_guides %s%s\n", ts, out
         }
       '

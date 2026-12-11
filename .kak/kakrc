@@ -28,6 +28,10 @@ try %{
   eval %sh{ kak-lsp }
   lsp-enable
 
+  hook global BufCreate .*\.lock$ %{
+    set-option buffer filetype json
+  }
+
   hook global BufSetOption filetype=go %{
     set-option buffer lsp_servers %{
       [gopls]
