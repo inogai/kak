@@ -67,6 +67,7 @@
             set -g default-terminal "tmux-256color"
             set -as terminal-features ",*:RGB"
             set -g escape-time 0
+            set -g status off
             set -g popup-style "bg=#181818"
             set -g popup-border-style "fg=#181818,bg=#181818"
             EOF
