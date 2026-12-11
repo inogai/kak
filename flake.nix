@@ -66,6 +66,7 @@
             cat > "$state_dir/tmux/tmux.conf" <<'EOF'
             set -g default-terminal "tmux-256color"
             set -as terminal-features ",*:RGB"
+            set -as terminal-features ",*:usstyle"
             set -g escape-time 0
             set -g status off
             set -g popup-style "bg=#181818"
