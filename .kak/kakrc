@@ -4,6 +4,7 @@ add-highlighter -override global/number-lines number-lines -relative -hlcursor -
 source "%val{config}/rainbow.kak"
 source "%val{config}/indent.kak"
 source "%val{config}/editing.kak"
+source "%val{config}/git-gutter.kak"
 try %{ declare-option -hidden str mode_label "NOR" }
 set-option global modelinefmt '{StatusLineMode} %opt{mode_label} {StatusLine} {rgb:dddddd,rgb:181818+b}%val{bufname}{StatusLine} {{context_info}} %opt{lsp_modeline_code_actions}%opt{lsp_modeline_progress} {StatusLineInfo}%opt{filetype}{StatusLine} {StatusLineValue}%val{cursor_line}:%val{cursor_char_column}{StatusLine}/%val{buf_line_count} '
 

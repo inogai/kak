@@ -188,4 +188,59 @@ T.test("lua/mru: deduplicates, prepends latest, and caps list length", function(
   T.assert_eq(table.concat(capped, ","), "d,a,b")
 end)
 
+T.test("lua/git_gutter: parses add/change/delete hunks and handles [h / ]h wrap-around", function()
+  local gg = require("git_gutter")
+  local diff = table.concat({
+    "diff --git a/foo.go b/foo.go",
+    "--- a/foo.go",
+    "+++ b/foo.go",
+    "@@ -1,2 +0,0 @@",
+    "-removed at top",
+    "-removed line 2",
+    "@@ -5,0 +4,2 @@",
+    "+added 1",
+    "+added 2",
+    "@@ -10 +11,2 @@",
+    "-old",
+    "+new 1",
+    "+new 2",
+  }, "\n")
+
+  local flags, hunks = gg.parse_diff(diff)
+  T.assert_eq(table.concat(hunks, ","), "1,4,11")
+  T.assert_eq(flags[1], "1|{GitGutterDelete}▁")
+  T.assert_eq(flags[2], "4|{GitGutterAdd}▎")
+  T.assert_eq(flags[3], "5|{GitGutterAdd}▎")
+  T.assert_eq(flags[4], "11|{GitGutterChange}▎")
+  T.assert_eq(flags[5], "12|{GitGutterChange}▎")
+
+  -- ]h next hunk + wrap
+  T.assert_eq(gg.next_hunk(hunks, 1), 4)
+  T.assert_eq(gg.next_hunk(hunks, 4), 11)
+  T.assert_eq(gg.next_hunk(hunks, 11), 1)
+  T.assert_eq(gg.next_hunk({}, 1), nil)
+
+  -- [h prev hunk + wrap
+  T.assert_eq(gg.prev_hunk(hunks, 11), 4)
+  T.assert_eq(gg.prev_hunk(hunks, 4), 1)
+  T.assert_eq(gg.prev_hunk(hunks, 1), 11)
+  T.assert_eq(gg.prev_hunk({}, 1), nil)
+
+  -- Kakoune command formatting
+  local cmd = gg.format_kak_update(42, flags, hunks)
+  T.assert_match(cmd, "set%-option buffer git_gutter_flags 42 '1|{GitGutterDelete}▁'")
+  T.assert_match(cmd, "set%-option buffer git_gutter_hunks 1 4 11")
+
+  -- Empty diff clears flags/hunks
+  local ef, eh = gg.parse_diff("")
+  T.assert_eq(#ef, 0)
+  T.assert_eq(#eh, 0)
+
+  -- Moegi defines GitGutter faces
+  local moegi = T.read_file(ROOT .. "/.kak/colors/moegi.kak") or ""
+  T.assert_match(moegi, "GitGutterAdd")
+  T.assert_match(moegi, "GitGutterChange")
+  T.assert_match(moegi, "GitGutterDelete")
+end)
+
 return T.run("Unit & Contract Tests")

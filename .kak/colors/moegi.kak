@@ -86,6 +86,11 @@ set-face global Rainbow1 rgb:5e9c84
 set-face global Rainbow2 rgb:8e7395
 set-face global Rainbow3 rgb:5a7aaa
 
+# Git gutter signs
+set-face global GitGutterAdd rgb:74ccaa,rgb:202020
+set-face global GitGutterChange rgb:e7d38f,rgb:202020
+set-face global GitGutterDelete rgb:ff8787,rgb:202020
+
 # kak-tree-sitter faces (mapped to Moegi Dark palette)
 set-face global ts_attribute rgb:5fb5be
 set-face global ts_comment rgb:656565+i
