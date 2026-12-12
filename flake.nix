@@ -77,6 +77,19 @@
             exec tmux -S "$state_dir/tmux/tmux.sock" -f "$state_dir/tmux/tmux.conf" new-session -A -s kak -- kak "$@"
           '';
         };
+      mkArtideck =
+        pkgs:
+        pkgs.writeShellApplication {
+          name = "artideck";
+          runtimeInputs = [ pkgs.nodejs_22 ];
+          text = ''
+            set -euo pipefail
+            export RYUGI_INSTALL_ROOT="''${RYUGI_INSTALL_ROOT:-$PWD/.sandbox/artideck}"
+            export RYUGI_BIN_DIR="''${RYUGI_BIN_DIR:-$PWD/.sandbox/artideck/bin}"
+            mkdir -p "$RYUGI_INSTALL_ROOT" "$RYUGI_BIN_DIR"
+            exec npx --yes artideck "$@"
+          '';
+        };
     in
     {
       packages = forAllSystems (pkgs: {
@@ -95,6 +108,8 @@
         default = pkgs.mkShell {
           packages = with pkgs; [
             (mkKakTry pkgs)
+            (mkArtideck pkgs)
+            nodejs_22
             kakoune
             kakoune-lsp
             kak-tree-sitter
@@ -108,6 +123,12 @@
             gopls
             nil
           ];
+
+          shellHook = ''
+            export RYUGI_INSTALL_ROOT="$PWD/.sandbox/artideck"
+            export RYUGI_BIN_DIR="$PWD/.sandbox/artideck/bin"
+            export PATH="$RYUGI_BIN_DIR:$PATH"
+          '';
         };
       });
 
