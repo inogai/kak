@@ -68,23 +68,22 @@ bench("spawn: awk 'BEGIN{}'", 30, function()
   os.execute("awk 'BEGIN{}'")
 end)
 
--- Measure real kak -p IPC round-trip if headless kak daemon can bind its socket
+-- Measure real kak -p IPC round-trip (macOS kak uses /tmp/kakoune-$USER or $XDG_RUNTIME_DIR/kakoune)
 local kak_sess = "kak-bench-" .. tostring(os.time())
-local ipc_sock_dir = tmp .. "/runtime"
-T.exec("mkdir -p " .. T.sh_quote(ipc_sock_dir) .. " && chmod 700 " .. T.sh_quote(ipc_sock_dir))
-local kak_env = string.format("XDG_RUNTIME_DIR=%s TMPDIR=%s ", T.sh_quote(ipc_sock_dir), T.sh_quote(ipc_sock_dir))
-os.execute(kak_env .. "kak -d -s " .. T.sh_quote(kak_sess) .. " >/dev/null 2>&1 &")
-local kak_ready = T.wait_until(1.5, 0.05, function()
-  local rc = T.exec(kak_env .. "printf 'nop\\n' | kak -p " .. T.sh_quote(kak_sess))
-  return rc == 0, nil
+os.execute("kak -d -s " .. T.sh_quote(kak_sess) .. " </dev/null >/dev/null 2>" .. T.sh_quote(tmp .. "/kakd.err") .. " &")
+local last_rc, last_out = -1, ""
+local kak_ready = T.wait_until(2.0, 0.05, function()
+  last_rc, last_out = T.exec("printf 'nop\\n' | kak -p " .. T.sh_quote(kak_sess))
+  return last_rc == 0, nil
 end)
 if kak_ready then
   bench("IPC: printf 'nop' | kak -p <session>", 30, function()
-    os.execute(kak_env .. "printf 'nop\\n' | kak -p " .. T.sh_quote(kak_sess) .. " >/dev/null 2>&1")
+    os.execute("printf 'nop\\n' | kak -p " .. T.sh_quote(kak_sess) .. " >/dev/null 2>&1")
   end)
-  os.execute(kak_env .. "printf 'kill\\n' | kak -p " .. T.sh_quote(kak_sess) .. " >/dev/null 2>&1")
+  os.execute("printf 'kill\\n' | kak -p " .. T.sh_quote(kak_sess) .. " >/dev/null 2>&1")
 else
-  print("  IPC: kak -p <session>                            (skipped: sandbox blocks Unix socket bind)")
+  local kerr = (T.read_file(tmp .. "/kakd.err") or ""):gsub("%s+$", "")
+  print("  IPC: kak -p <session>                            (skipped: rc=" .. tostring(last_rc) .. " " .. kerr .. " " .. last_out:gsub("%s+$", "") .. ")")
 end
 
 print("\n\27[1;38;2;95;181;190m[2. pick-fmt Throughput (2,000 lines)]\27[0m")
@@ -145,6 +144,28 @@ local lua_indent = ROOT .. "/.kak/lua/indent.lua"
 if T.read_file(lua_indent) then
   bench("luajit  indent.lua  (1,752 lines)", 10, function()
     os.execute("luajit " .. T.sh_quote(lua_indent) .. " 1 4 < " .. T.sh_quote(code_1750) .. " >/dev/null")
+  end)
+end
+
+-- In-process pure LuaJIT compute (zero process spawn overhead)
+package.path = ROOT .. "/.kak/lua/?.lua;" .. package.path
+local ok_pf, pf = pcall(require, "pick_fmt")
+local ok_rb, rb = pcall(require, "rainbow")
+local ok_ind, ind = pcall(require, "indent")
+if ok_pf and ok_rb and ok_ind then
+  local code_blob = T.read_file(code_1750) or ""
+  print("\n\27[1;38;2;95;181;190m[4. In-Process Pure LuaJIT Compute (Zero Spawn Overhead)]\27[0m")
+  bench("in-proc pick_fmt.format_file (2k paths)", 50, function()
+    for i = 1, #file_lines do pf.format_file(file_lines[i]) end
+  end)
+  bench("in-proc pick_fmt.format_grep (2k lines)", 50, function()
+    for i = 1, #grep_lines do pf.format_grep(grep_lines[i]) end
+  end)
+  bench("in-proc rainbow.compute (1,752 lines)", 50, function()
+    rb.compute(code_blob)
+  end)
+  bench("in-proc indent.compute  (1,752 lines)", 50, function()
+    ind.compute(code_blob, 4)
   end)
 end
 

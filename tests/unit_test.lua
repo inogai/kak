@@ -93,4 +93,58 @@ T.test("yazi-config: Moegi theme.toml and yazi.toml exist with expected sections
   T.assert_match(cfg, "show_hidden%s*=%s*true")
 end)
 
+-- Direct in-process unit tests for LuaJIT modules
+package.path = ROOT .. "/.kak/lua/?.lua;" .. package.path
+
+T.test("lua/pick_fmt: handles ANSI-colored rg lines, empty input, and special filenames", function()
+  local pf = require("pick_fmt")
+  T.assert_eq(pf.format_file(""), nil)
+  T.assert_eq(pf.format_grep("malformed-no-colons"), nil)
+
+  local ansi_grep = "\27[35msrc/app.go\27[0m:\27[32m42\27[0m:7:fmt.Println()"
+  local out = pf.format_grep(ansi_grep)
+  local f, l, c = out:match("^([^\t]+)\t([^\t]+)\t([^\t]+)\t")
+  T.assert_eq(f, "src/app.go")
+  T.assert_eq(l, "42")
+  T.assert_eq(c, "7")
+
+  T.assert_match(pf.icon_for("Makefile"), "")
+  T.assert_match(pf.icon_for("Dockerfile.prod"), "󰡨")
+  T.assert_match(pf.icon_for(".gitignore"), "")
+end)
+
+T.test("lua/rainbow: tracks nesting, ignores strings/comments/chars, flags unmatched", function()
+  local rb = require("rainbow")
+  local code = 'func f() {\n  s := "(ignored)" // [ignored]\n  c := \')\'\n  return (a[0])\n})\n'
+  local ranges = rb.compute(code)
+  local joined = table.concat(ranges, " ")
+  T.assert_match(joined, "1%.7%+1|Rainbow0")
+  T.assert_match(joined, "1%.8%+1|Rainbow0")
+  T.assert_match(joined, "1%.10%+1|Rainbow0")
+  T.assert_match(joined, "4%.10%+1|Rainbow1")
+  T.assert_match(joined, "4%.12%+1|Rainbow2")
+  T.assert_match(joined, "4%.14%+1|Rainbow2")
+  T.assert_match(joined, "4%.15%+1|Rainbow1")
+  T.assert_match(joined, "5%.1%+1|Rainbow0")
+  T.assert_match(joined, "5%.2%+1|DiagnosticError")
+  T.assert_true(joined:find("2%.") == nil, "brackets inside string/comment should be ignored")
+  T.assert_true(joined:find("3%.") == nil, "brackets inside char literal should be ignored")
+end)
+
+T.test("lua/indent: auto-detects 2-space indent and respects indentwidth=0", function()
+  local ind = require("indent")
+  local text = "a\n  b\n    c\n      d\n"
+  local guides, iw = ind.compute(text, 4)
+  T.assert_eq(iw, 2, "should auto-detect 2-space indent")
+  local joined = table.concat(guides, " ")
+  T.assert_match(joined, "2%.1%+1|{Whitespace}▏")
+  T.assert_match(joined, "3%.1%+1|{Whitespace}▏")
+  T.assert_match(joined, "3%.3%+1|{Whitespace}▏")
+  T.assert_match(joined, "4%.5%+1|{Whitespace}▏")
+
+  local empty_guides, zero_iw = ind.compute(text, 0)
+  T.assert_eq(zero_iw, 0)
+  T.assert_eq(#empty_guides, 0)
+end)
+
 return T.run("Unit & Contract Tests")

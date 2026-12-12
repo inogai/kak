@@ -15,63 +15,7 @@ define-command -override -hidden rainbow-update-run %{
   evaluate-commands -draft %{
     execute-keys '%'
     evaluate-commands %sh{
-      [ "${#kak_selection}" -gt 200000 ] && {
-        printf 'set-option buffer rainbow_ts %s\n' "$kak_timestamp"
-        exit 0
-      }
-      printf '%s' "$kak_selection" | LC_ALL=C awk -v ts="$kak_timestamp" '
-        BEGIN {
-          depth = 0
-          out = ""
-        }
-        {
-          line = $0
-          n = length(line)
-          in_dq = 0
-          for (i = 1; i <= n; i++) {
-            c = substr(line, i, 1)
-            if (in_dq) {
-              if (c == "\\") { i++; continue }
-              if (c == "\"") { in_dq = 0 }
-              continue
-            }
-            if (c == "\"") {
-              in_dq = 1
-              continue
-            }
-            if (c == "/" && i < n && substr(line, i + 1, 1) == "/") {
-              break
-            }
-            if (c == "'"'"'") {
-              if (i + 2 <= n && substr(line, i + 1, 1) != "\\" && substr(line, i + 2, 1) == "'"'"'") {
-                i += 2
-                continue
-              }
-              if (i + 3 <= n && substr(line, i + 1, 1) == "\\" && substr(line, i + 3, 1) == "'"'"'") {
-                i += 3
-                continue
-              }
-            }
-            if (c == "(" || c == "[" || c == "{") {
-              face = "Rainbow" (depth % 4)
-              out = out " " NR "." i "+1|" face
-              depth++
-            } else if (c == ")" || c == "]" || c == "}") {
-              if (depth > 0) {
-                depth--
-                face = "Rainbow" (depth % 4)
-              } else {
-                face = "DiagnosticError"
-              }
-              out = out " " NR "." i "+1|" face
-            }
-          }
-        }
-        END {
-          printf "set-option buffer rainbow_ts %s\n", ts
-          printf "set-option buffer rainbow_ranges %s%s\n", ts, out
-        }
-      '
+      exec luajit "$kak_config/lua/rainbow.lua" --env "$kak_timestamp"
     }
   }
 }

@@ -17,40 +17,7 @@ define-command -override -hidden indent-update-run %{
   evaluate-commands -draft %{
     execute-keys '%'
     evaluate-commands %sh{
-      iw="${kak_opt_indentwidth:-4}"
-      if [ "$iw" -le 0 ] 2>/dev/null; then
-        printf 'set-option buffer indent_ts %s\n' "$kak_timestamp"
-        printf 'set-option buffer indent_guides %s\n' "$kak_timestamp"
-        exit 0
-      fi
-      [ "${#kak_selection}" -gt 200000 ] && {
-        printf 'set-option buffer indent_ts %s\n' "$kak_timestamp"
-        exit 0
-      }
-      printf '%s' "$kak_selection" | LC_ALL=C awk -v ts="$kak_timestamp" -v cfg_iw="$iw" '
-        BEGIN { min_sp = 0 }
-        {
-          if (match($0, /^ +/)) {
-            sp = RLENGTH
-            lines[NR] = sp
-            if (sp >= 2 && sp <= 8 && (min_sp == 0 || sp < min_sp)) {
-              min_sp = sp
-            }
-          }
-        }
-        END {
-          iw = (min_sp > 0 ? min_sp : cfg_iw)
-          out = ""
-          for (ln in lines) {
-            sp = lines[ln]
-            for (col = 1; col <= sp; col += iw) {
-              out = out " " ln "." col "+1|{Whitespace}▏"
-            }
-          }
-          printf "set-option buffer indent_ts %s\n", ts
-          printf "set-option buffer indent_guides %s%s\n", ts, out
-        }
-      '
+      exec luajit "$kak_config/lua/indent.lua" --env "$kak_timestamp" "${kak_opt_indentwidth:-4}"
     }
   }
 }
