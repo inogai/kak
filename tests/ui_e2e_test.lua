@@ -381,6 +381,26 @@ T.test("UI: kak-tree-sitter highlights Go and Lua buffers with real Moegi ANSI c
     T.assert_true(lua_ansi:find("38;2;237;156;194", 1, true) ~= nil, "Lua ANSI capture missing Moegi Pink (#ed9cc2) keyword color")
     T.assert_true(lua_ansi:find("38;2;116;204;170", 1, true) ~= nil, "Lua ANSI capture missing Moegi Mint (#74ccaa) string color")
     T.assert_true(lua_ansi:find("38;2;246;193;119", 1, true) ~= nil, "Lua ANSI capture missing Moegi Gold (#f6c177) numeric color")
+
+    -- 3. Open a Roc file and verify bundled tree-sitter-roc grammar highlights keywords/strings
+    local roc_file = s.tmp .. "/proj/sample.roc"
+    local rf = assert(io.open(roc_file, "w"))
+    rf:write("app [main!] { pf: platform \"https://example.com\" }\n\nmain! = \\_ ->\n    if Bool.true then \"hi\" else \"bye\"\n")
+    rf:close()
+    s.send("':' 'edit " .. roc_file .. "' Enter")
+    local roc_out = s.tmp .. "/kts_roc.txt"
+    local roc_ok, roc_content = T.wait_until(4.0, 0.2, function()
+      s.send("':' 'nop %sh{ printf \"lang=%s|fifo=%s|ranges=%s\" \"$kak_opt_tree_sitter_lang\" \"$kak_opt_tree_sitter_buf_fifo_path\" \"$kak_opt_tree_sitter_hl_ranges\" > " .. roc_out .. " }' Enter")
+      T.sleep(0.15)
+      local c = T.read_file(roc_out) or ""
+      return c:find("lang=roc|") ~= nil and c:find("ts_keyword") ~= nil and c:find("ts_string") ~= nil, c
+    end)
+    kts_err = T.read_file(s.tmp .. "/runtime/kak-tree-sitter/stderr.txt") or ""
+    T.assert_true(roc_ok, "Roc buffer missing ts_keyword/ts_string ranges; got=" .. tostring(roc_content) .. " kts_stderr=" .. kts_err)
+
+    local roc_ansi = s.capture_ansi()
+    T.assert_true(roc_ansi:find("38;2;237;156;194", 1, true) ~= nil, "Roc ANSI capture missing Moegi Pink (#ed9cc2) keyword color")
+    T.assert_true(roc_ansi:find("38;2;116;204;170", 1, true) ~= nil, "Roc ANSI capture missing Moegi Mint (#74ccaa) string color")
   end)
 end)
 

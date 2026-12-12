@@ -18,6 +18,17 @@
         pkgs:
         let
           helixRuntime = pkgs.helix.runtime or "${pkgs.helix}/lib/runtime";
+          treeSitterRocSrc = pkgs.fetchFromGitHub {
+            owner = "faldor20";
+            repo = "tree-sitter-roc";
+            rev = "19cc6243c82b2f706810ea71fb8d89000b68b335";
+            hash = "sha256-pGvV/5l15vcRKn0oQ599qcgRIth2Fp9ulp6aEouQR+0=";
+          };
+          treeSitterRoc = pkgs.tree-sitter.buildGrammar {
+            language = "roc";
+            version = "0-unstable";
+            src = treeSitterRocSrc;
+          };
         in
         pkgs.runCommand "kak-tree-sitter-data" { } ''
           mkdir -p "$out"
@@ -49,6 +60,10 @@ path = "%s"
             lang="$(basename "$so" .so)"
             emit_lang "$lang" "$so" "${helixRuntime}/queries/$lang"
           done
+
+          # Extra grammars not in Helix's default runtime
+          ln -s "${treeSitterRoc}/parser" "$out/roc.so"
+          emit_lang roc "$out/roc.so" "${treeSitterRocSrc}/queries-generated/helix/queries"
 
           # Map naming differences between KTS default-config and Helix runtime
           [ -e "${helixRuntime}/grammars/c-sharp.so" ] && emit_lang csharp "${helixRuntime}/grammars/c-sharp.so" "${helixRuntime}/queries/c-sharp"

@@ -135,6 +135,19 @@ EOF
   }
 }
 
+hook -group lsp-servers global BufSetOption filetype=roc %{
+  evaluate-commands %sh{
+    command -v roc >/dev/null 2>&1 || exit 0
+    cat <<'EOF'
+set-option buffer lsp_servers %{
+  [roc]
+  args = ["experimental-lsp"]
+  root_globs = ["flake.nix", "main.roc", ".git"]
+}
+EOF
+  }
+}
+
 remove-hooks global lsp-semantic-tokens
 hook -group lsp-semantic-tokens global WinSetOption filetype=.* %{
   hook window -group semantic-tokens BufReload .* %{ try lsp-semantic-tokens }
