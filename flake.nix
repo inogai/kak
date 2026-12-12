@@ -57,11 +57,20 @@ path = "%s"
           [ -e "${helixRuntime}/grammars/markdown_inline.so" ] && emit_lang markdown.inline "${helixRuntime}/grammars/markdown_inline.so" "${helixRuntime}/queries/markdown.inline"
         '';
 
+      mkBatCache =
+        pkgs:
+        pkgs.runCommand "kak-bat-cache" { nativeBuildInputs = [ pkgs.bat ]; } ''
+          mkdir -p "$TMPDIR/bat-cfg/themes" "$out"
+          cp ${./.kak/bat/themes/moegi.tmTheme} "$TMPDIR/bat-cfg/themes/moegi.tmTheme"
+          bat cache --build --source "$TMPDIR/bat-cfg" --target "$out"
+        '';
+
       mkKakTry =
         pkgs:
         let
           defaultKakConfig = ./.kak;
           ktsData = mkKtsData pkgs;
+          batCache = mkBatCache pkgs;
         in
         pkgs.writeShellApplication {
           name = "kak-try";
@@ -117,6 +126,8 @@ path = "%s"
             export KAKOUNE_CONFIG_DIR="$kak_cfg"
             export KAK_TREE_SITTER_DATA="${ktsData}"
             export KAK_TREE_SITTER_CONFIG="${ktsData}/config.toml"
+            export BAT_CACHE_DIR="${batCache}"
+            export BAT_THEME="moegi"
             export TMUX_TMPDIR="$state_dir/tmux"
 
             cat > "$state_dir/tmux/tmux.conf" <<'EOF'
@@ -188,6 +199,8 @@ path = "%s"
             export KAK_REPO_ROOT="$PWD"
             export KAK_TREE_SITTER_DATA="${mkKtsData pkgs}"
             export KAK_TREE_SITTER_CONFIG="${mkKtsData pkgs}/config.toml"
+            export BAT_CACHE_DIR="${mkBatCache pkgs}"
+            export BAT_THEME="moegi"
             exec luajit "$PWD/tests/run.lua" "$@"
           '';
         };
@@ -239,6 +252,7 @@ path = "%s"
         default = mkKakTry pkgs;
         kak-try = mkKakTry pkgs;
         kts-data = mkKtsData pkgs;
+        bat-cache = mkBatCache pkgs;
         kakd = mkKakd pkgs;
         kak-test = mkKakTest pkgs;
         kak-bench = mkKakBench pkgs;
@@ -291,6 +305,8 @@ path = "%s"
             export RYUGI_BIN_DIR="$PWD/.sandbox/artideck/bin"
             export KAK_TREE_SITTER_DATA="${mkKtsData pkgs}"
             export KAK_TREE_SITTER_CONFIG="${mkKtsData pkgs}/config.toml"
+            export BAT_CACHE_DIR="${mkBatCache pkgs}"
+            export BAT_THEME="moegi"
             mkdir -p "$RYUGI_INSTALL_ROOT" "$RYUGI_BIN_DIR"
             export PATH="$RYUGI_BIN_DIR:$PATH"
           '';

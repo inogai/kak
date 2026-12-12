@@ -280,4 +280,23 @@ T.test("lua/clipboard: base64, OSC52 tmux passthrough, and SSH/macOS/WSL/Linux p
   T.assert_eq(cb.select_copy_backend({}, cmds({})), "osc52")
 end)
 
+T.test("bat/moegi.tmTheme: exists and renders Moegi Pink/Mint ANSI colors when BAT_CACHE_DIR is set", function()
+  local tm = T.read_file(ROOT .. "/.kak/bat/themes/moegi.tmTheme")
+  T.assert_true(tm ~= nil, "missing .kak/bat/themes/moegi.tmTheme")
+  T.assert_match(tm, "<string>moegi</string>")
+  T.assert_match(tm, "#ed9cc2")
+  T.assert_match(tm, "#74ccaa")
+
+  local bat_cache = os.getenv("BAT_CACHE_DIR")
+  if bat_cache and bat_cache ~= "" then
+    local rc, out = T.exec(string.format(
+      "bat --color=always --style=plain --theme=moegi --language=lua %s",
+      T.sh_quote(ROOT .. "/.kak/lua/clipboard.lua")
+    ))
+    T.assert_eq(rc, 0, "bat failed with moegi theme: " .. out)
+    T.assert_true(out:find("38;2;237;156;194", 1, true) ~= nil, "bat output missing Moegi Pink (#ed9cc2)")
+    T.assert_true(out:find("38;2;116;204;170", 1, true) ~= nil, "bat output missing Moegi Mint (#74ccaa)")
+  end
+end)
+
 return T.run("Unit & Contract Tests")
