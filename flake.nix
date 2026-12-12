@@ -90,6 +90,23 @@
             exec npx --yes artideck "$@"
           '';
         };
+
+      mkAdeck =
+        pkgs:
+        pkgs.writeShellApplication {
+          name = "adeck";
+          runtimeInputs = [ pkgs.nodejs_22 ];
+          text = ''
+            set -euo pipefail
+            export RYUGI_INSTALL_ROOT="''${RYUGI_INSTALL_ROOT:-$PWD/.sandbox/artideck}"
+            export RYUGI_BIN_DIR="''${RYUGI_BIN_DIR:-$PWD/.sandbox/artideck/bin}"
+            mkdir -p "$RYUGI_INSTALL_ROOT" "$RYUGI_BIN_DIR"
+            if [ -x "$RYUGI_BIN_DIR/adeck" ]; then
+              exec "$RYUGI_BIN_DIR/adeck" "$@"
+            fi
+            exec npx --yes --package=artideck adeck "$@"
+          '';
+        };
     in
     {
       packages = forAllSystems (pkgs: {
@@ -108,6 +125,7 @@
         default = pkgs.mkShell {
           packages = with pkgs; [
             (mkKakTry pkgs)
+            (mkAdeck pkgs)
             (mkArtideck pkgs)
             nodejs_22
             kakoune
@@ -127,6 +145,7 @@
           shellHook = ''
             export RYUGI_INSTALL_ROOT="$PWD/.sandbox/artideck"
             export RYUGI_BIN_DIR="$PWD/.sandbox/artideck/bin"
+            mkdir -p "$RYUGI_INSTALL_ROOT" "$RYUGI_BIN_DIR"
             export PATH="$RYUGI_BIN_DIR:$PATH"
           '';
         };
