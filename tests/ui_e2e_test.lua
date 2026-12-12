@@ -12,15 +12,17 @@ local function with_kak_session(fn)
   local state = tmp .. "/xdg/state"
 
   T.exec(string.format(
-    "mkdir -p %s %s %s %s %s %s && chmod 700 %s %s",
+    "mkdir -p %s %s %s %s %s %s %s && chmod 700 %s %s %s",
     T.sh_quote(tmp .. "/home"),
     T.sh_quote(tmp .. "/xdg/config"),
     T.sh_quote(tmp .. "/xdg/data"),
     T.sh_quote(state),
     T.sh_quote(tmp .. "/xdg/cache"),
     T.sh_quote(tmp .. "/tmux"),
+    T.sh_quote(tmp .. "/runtime"),
     T.sh_quote(tmp .. "/home"),
-    T.sh_quote(tmp .. "/tmux")
+    T.sh_quote(tmp .. "/tmux"),
+    T.sh_quote(tmp .. "/runtime")
   ))
 
   local f = assert(io.open(conf, "w"))
@@ -41,12 +43,14 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
   f:close()
 
   local env_prefix = string.format(
-    "HOME=%s XDG_CONFIG_HOME=%s XDG_DATA_HOME=%s XDG_STATE_HOME=%s XDG_CACHE_HOME=%s KAKOUNE_CONFIG_DIR=%s TMUX_TMPDIR=%s ",
+    "HOME=%s XDG_CONFIG_HOME=%s XDG_DATA_HOME=%s XDG_STATE_HOME=%s XDG_CACHE_HOME=%s XDG_RUNTIME_DIR=%s TMPDIR=%s KAKOUNE_CONFIG_DIR=%s TMUX_TMPDIR=%s ",
     T.sh_quote(tmp .. "/home"),
     T.sh_quote(tmp .. "/xdg/config"),
     T.sh_quote(tmp .. "/xdg/data"),
     T.sh_quote(state),
     T.sh_quote(tmp .. "/xdg/cache"),
+    T.sh_quote(tmp .. "/runtime"),
+    T.sh_quote(tmp .. "/runtime"),
     T.sh_quote(ROOT .. "/.kak"),
     T.sh_quote(tmp .. "/tmux")
   )
