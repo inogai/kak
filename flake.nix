@@ -31,6 +31,7 @@
             ripgrep
             bat
             yazi
+            luajit
             go
             gopls
             nil
@@ -112,6 +113,27 @@
             exec npx --yes --package=artideck adeck "$@"
           '';
         };
+      mkKakTest =
+        pkgs:
+        pkgs.writeShellApplication {
+          name = "kak-test";
+          runtimeInputs = with pkgs; [
+            luajit
+            kakoune
+            kakoune-lsp
+            tmux
+            fzf
+            fd
+            ripgrep
+            bat
+            yazi
+          ];
+          text = ''
+            set -euo pipefail
+            export KAK_REPO_ROOT="$PWD"
+            exec luajit "$PWD/tests/run.lua" "$@"
+          '';
+        };
     in
     {
       packages = forAllSystems (pkgs: {
@@ -130,8 +152,10 @@
         default = pkgs.mkShell {
           packages = with pkgs; [
             (mkKakTry pkgs)
+            (mkKakTest pkgs)
             (mkAdeck pkgs)
             (mkArtideck pkgs)
+            luajit
             nodejs_22
             kakoune
             kakoune-lsp

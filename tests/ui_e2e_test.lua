@@ -1,0 +1,199 @@
+-- Headless tmux + Kakoune UI / E2E tests
+-- Drives real keystrokes into an isolated sandbox session and checks pane state, logs, and latency.
+
+local T = require("tests.harness")
+
+local ROOT = os.getenv("KAK_REPO_ROOT") or "."
+
+local function with_kak_session(fn)
+  local tmp = T.mktemp_dir("kak-e2e")
+  local sock = tmp .. "/tmux/tmux.sock"
+  local conf = tmp .. "/tmux/tmux.conf"
+  local state = tmp .. "/xdg/state"
+
+  T.exec(string.format(
+    "mkdir -p %s %s %s %s %s %s && chmod 700 %s %s",
+    T.sh_quote(tmp .. "/home"),
+    T.sh_quote(tmp .. "/xdg/config"),
+    T.sh_quote(tmp .. "/xdg/data"),
+    T.sh_quote(state),
+    T.sh_quote(tmp .. "/xdg/cache"),
+    T.sh_quote(tmp .. "/tmux"),
+    T.sh_quote(tmp .. "/home"),
+    T.sh_quote(tmp .. "/tmux")
+  ))
+
+  local f = assert(io.open(conf, "w"))
+  f:write([[
+set -g default-terminal "tmux-256color"
+set -as terminal-features ",*:RGB"
+set -as terminal-features ",*:usstyle"
+set -g allow-passthrough all
+set -g escape-time 0
+set -g status off
+set -g popup-style "bg=#181818"
+set -g popup-border-style "fg=#181818,bg=#181818"
+set -g pane-border-style "fg=#444444,bg=#181818"
+set -g pane-active-border-style "fg=#444444,bg=#181818"
+set -g pane-border-status top-floating
+set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
+]])
+  f:close()
+
+  local env_prefix = string.format(
+    "HOME=%s XDG_CONFIG_HOME=%s XDG_DATA_HOME=%s XDG_STATE_HOME=%s XDG_CACHE_HOME=%s KAKOUNE_CONFIG_DIR=%s TMUX_TMPDIR=%s ",
+    T.sh_quote(tmp .. "/home"),
+    T.sh_quote(tmp .. "/xdg/config"),
+    T.sh_quote(tmp .. "/xdg/data"),
+    T.sh_quote(state),
+    T.sh_quote(tmp .. "/xdg/cache"),
+    T.sh_quote(ROOT .. "/.kak"),
+    T.sh_quote(tmp .. "/tmux")
+  )
+
+  local function tmux(args)
+    return T.exec(env_prefix .. "tmux -S " .. T.sh_quote(sock) .. " " .. args)
+  end
+
+  local function capture()
+    local _, out = tmux("capture-pane -t kak -p")
+    return out
+  end
+
+  local function send(keys)
+    local rc, out = tmux("send-keys -t kak " .. keys)
+    T.assert_eq(rc, 0, "tmux send-keys failed: " .. out)
+  end
+
+  local function pane_count()
+    local rc, out = tmux("list-panes -t kak -F '#{pane_id}'")
+    if rc ~= 0 then return 0 end
+    local n = 0
+    for _ in out:gmatch("[^\n]+") do n = n + 1 end
+    return n
+  end
+
+  local function has_floating_pane()
+    local rc, out = tmux("list-panes -t kak -F '#{pane_floating_flag}'")
+    if rc ~= 0 then return false end
+    return out:find("1") ~= nil
+  end
+
+  -- Create sample file inside tmp so tests don't depend on gitignored playground/
+  local sample = tmp .. "/sample.go"
+  local sf = assert(io.open(sample, "w"))
+  sf:write("package main\n\nfunc main() {\n\tprintln(\"hi\")\n}\n")
+  sf:close()
+
+  local rc, out = tmux(string.format(
+    "-f %s new-session -d -s kak -x 120 -y 40 -c %s -- kak %s",
+    T.sh_quote(conf),
+    T.sh_quote(ROOT),
+    T.sh_quote(sample)
+  ))
+  T.assert_eq(rc, 0, "failed to launch headless tmux+kak: " .. out)
+
+  -- Wait for Kakoune modeline to render
+  local ready = T.wait_until(4.0, 0.05, function()
+    local screen = capture()
+    return screen:find("NOR") ~= nil and screen:find("sample%.go") ~= nil, screen
+  end)
+  if not ready then
+    local last = capture()
+    tmux("kill-server")
+    T.exec("rm -rf " .. T.sh_quote(tmp))
+    error("Kakoune did not render NOR + sample.go within 4s:\n" .. last)
+  end
+
+  local ok, err = pcall(fn, {
+    tmp = tmp,
+    state = state,
+    sample = sample,
+    tmux = tmux,
+    capture = capture,
+    send = send,
+    pane_count = pane_count,
+    has_floating_pane = has_floating_pane,
+  })
+
+  tmux("kill-server")
+  T.exec("rm -rf " .. T.sh_quote(tmp))
+
+  if not ok then error(err, 0) end
+end
+
+T.test("UI: kak boots with Moegi NOR modeline and survives :reload", function()
+  with_kak_session(function(s)
+    s.send("':' 'reload' Enter")
+    local ok, screen = T.wait_until(3.0, 0.05, function()
+      local sc = s.capture()
+      return sc:find("Reloaded kakrc") ~= nil, sc
+    end)
+    T.assert_true(ok, "expected 'Reloaded kakrc' message after :reload; screen:\n" .. tostring(screen))
+  end)
+end)
+
+T.test("UI: <space> opens two-tone leader hint menu and Escape dismisses", function()
+  with_kak_session(function(s)
+    s.send("Space")
+    local ok, screen = T.wait_until(2.0, 0.05, function()
+      local sc = s.capture()
+      return sc:find("find file") ~= nil and sc:find("yazi") ~= nil, sc
+    end)
+    T.assert_true(ok, "leader hint menu did not appear; screen:\n" .. tostring(screen))
+    s.send("Escape")
+    T.sleep(0.1)
+  end)
+end)
+
+T.test("UI: <space> e opens Yazi modal floating pane and q closes in < 1.5s", function()
+  with_kak_session(function(s)
+    s.send("Space")
+    T.sleep(0.1)
+    s.send("e")
+
+    local opened = T.wait_until(3.0, 0.05, function()
+      return s.has_floating_pane(), nil
+    end)
+    local errlog = T.read_file(s.state .. "/yazi-popup.log") or ""
+    T.assert_true(opened, "Yazi floating pane did not open; yazi-popup.log=" .. errlog)
+
+    -- Give Yazi a brief moment to initialize input loop, then press q and time exit
+    T.sleep(0.3)
+    local t0 = T.now()
+    s.send("q")
+    local closed = T.wait_until(3.0, 0.05, function()
+      return not s.has_floating_pane() and s.pane_count() == 1, nil
+    end)
+    local elapsed = T.now() - t0
+
+    T.assert_true(closed, "Yazi floating pane did not close after pressing q")
+    T.assert_lt(elapsed, 1.5, "Yazi took too long to close (passthrough hang regression?)")
+
+    errlog = T.read_file(s.state .. "/yazi-popup.log") or ""
+    T.assert_eq(errlog, "", "expected empty yazi-popup.log, got: " .. errlog)
+  end)
+end)
+
+T.test("UI: <space><space> opens fzf file picker and Escape closes cleanly", function()
+  with_kak_session(function(s)
+    s.send("Space")
+    T.sleep(0.1)
+    s.send("Space")
+    T.sleep(0.5)
+    s.send("Escape")
+    T.sleep(0.3)
+
+    local errlog = T.read_file(s.state .. "/pick.err.log") or ""
+    T.assert_eq(errlog, "", "expected empty pick.err.log, got: " .. errlog)
+
+    -- Verify Kakoune is still responsive after picker closes
+    s.send("':' 'echo test-alive' Enter")
+    local alive = T.wait_until(2.0, 0.05, function()
+      return s.capture():find("test%-alive") ~= nil, nil
+    end)
+    T.assert_true(alive, "Kakoune became unresponsive after fzf Escape")
+  end)
+end)
+
+return T.run("Headless UI / E2E Tests")
