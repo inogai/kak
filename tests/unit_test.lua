@@ -147,14 +147,6 @@ T.test("lua/indent: auto-detects 2-space indent and respects indentwidth=0", fun
   T.assert_eq(#empty_guides, 0)
 end)
 
-T.test("lua/buffer_decor: emits decor_ts, rainbow_ranges, and indent_guides in one pass", function()
-  local bd = require("buffer_decor")
-  local out = bd.format_kak("42", "func f() {\n  return (1)\n}\n", 4)
-  T.assert_match(out, "set%-option buffer decor_ts 42")
-  T.assert_match(out, "set%-option buffer rainbow_ranges 42 .*1%.7%+1|Rainbow0")
-  T.assert_match(out, "set%-option buffer indent_guides 42 .*2%.1%+1|{Whitespace}▏")
-end)
-
 T.test("lua/pick: builds Kakoune commands safely across all actions and edge cases", function()
   local pick = require("pick")
   local q, sel = pick.parse_fzf_output("my query\nsrc/a'b.go\tdisplay\n")

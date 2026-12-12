@@ -1,7 +1,8 @@
 set-option global ui_options terminal_assistant=none terminal_info_max_width=60
 add-highlighter -override global/show-matching show-matching
 add-highlighter -override global/number-lines number-lines -relative -hlcursor -separator '  '
-source "%val{config}/decor.kak"
+source "%val{config}/rainbow.kak"
+source "%val{config}/indent.kak"
 try %{ declare-option -hidden str mode_label "NOR" }
 set-option global modelinefmt '{StatusLineMode} %opt{mode_label} {StatusLine} {rgb:dddddd,rgb:181818+b}%val{bufname}{StatusLine} {{context_info}} %opt{lsp_modeline_code_actions}%opt{lsp_modeline_progress} {StatusLineInfo}%opt{filetype}{StatusLine} {StatusLineValue}%val{cursor_line}:%val{cursor_char_column}{StatusLine}/%val{buf_line_count} '
 
