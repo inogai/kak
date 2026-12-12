@@ -206,7 +206,8 @@ T.test("UI: <space> e opens Yazi modal floating pane and q closes in < 1.5s", fu
 
     if not closed then
       local _, fscreen = s.tmux("capture-pane -t " .. fpid .. " -p")
-      error("Yazi floating pane did not close after pressing q; pane:\n" .. tostring(fscreen))
+      local _, panes = s.tmux("list-panes -t kak -F '#{pane_id} float=#{pane_floating_flag} cmd=#{pane_current_command} dead=#{pane_dead}'")
+      error("Yazi floating pane did not close after pressing q;\npanes:\n" .. tostring(panes) .. "\npane:\n" .. tostring(fscreen))
     end
     T.assert_lt(elapsed, 1.5, "Yazi took too long to close (passthrough hang regression?)")
 
