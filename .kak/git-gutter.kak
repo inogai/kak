@@ -27,6 +27,8 @@ define-command -override -hidden git-gutter-update-run %{
   evaluate-commands -draft %{
     execute-keys '%'
     evaluate-commands %sh{
+      # Mention $kak_selection so Kakoune exports it to the child process env
+      : "${kak_selection:-}"
       exec luajit "$kak_config/lua/git_gutter.lua" update-env "$kak_timestamp" "$kak_buffile"
     }
   }

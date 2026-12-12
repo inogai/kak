@@ -14,27 +14,28 @@ local function with_kak_session(fn)
   T.exec(string.format(
     "mkdir -p %s %s %s %s %s %s %s %s %s && chmod 700 %s %s %s",
     T.sh_quote(tmp .. "/home"),
-    T.sh_quote(tmp .. "/xdg/config"),
-    T.sh_quote(tmp .. "/xdg/data/kak-tree-sitter"),
+    T.sh_quote(tmp .. "/xdg/config/kak-tree-sitter"),
     T.sh_quote(tmp .. "/home/Library/Application Support/kak-tree-sitter"),
     T.sh_quote(state),
     T.sh_quote(tmp .. "/xdg/cache"),
     T.sh_quote(tmp .. "/tmux"),
     T.sh_quote(tmp .. "/runtime"),
     T.sh_quote(tmp .. "/xdg/data"),
+    T.sh_quote(tmp .. "/xdg/config"),
     T.sh_quote(tmp .. "/home"),
     T.sh_quote(tmp .. "/tmux"),
     T.sh_quote(tmp .. "/runtime")
   ))
 
-  local kts_data = os.getenv("KAK_TREE_SITTER_DATA")
-  if kts_data and kts_data ~= "" then
+  local kts_cfg = os.getenv("KAK_TREE_SITTER_CONFIG")
+  if (not kts_cfg or kts_cfg == "") and os.getenv("KAK_TREE_SITTER_DATA") then
+    kts_cfg = os.getenv("KAK_TREE_SITTER_DATA") .. "/config.toml"
+  end
+  if kts_cfg and kts_cfg ~= "" then
     T.exec(string.format(
-      "ln -sfn %s %s && ln -sfn %s %s && ln -sfn %s %s && ln -sfn %s %s",
-      T.sh_quote(kts_data .. "/grammars"), T.sh_quote(tmp .. "/xdg/data/kak-tree-sitter/grammars"),
-      T.sh_quote(kts_data .. "/queries"), T.sh_quote(tmp .. "/xdg/data/kak-tree-sitter/queries"),
-      T.sh_quote(kts_data .. "/grammars"), T.sh_quote(tmp .. "/home/Library/Application Support/kak-tree-sitter/grammars"),
-      T.sh_quote(kts_data .. "/queries"), T.sh_quote(tmp .. "/home/Library/Application Support/kak-tree-sitter/queries")
+      "ln -sfn %s %s && ln -sfn %s %s",
+      T.sh_quote(kts_cfg), T.sh_quote(tmp .. "/xdg/config/kak-tree-sitter/config.toml"),
+      T.sh_quote(kts_cfg), T.sh_quote(tmp .. "/home/Library/Application Support/kak-tree-sitter/config.toml")
     ))
   end
 
@@ -56,7 +57,7 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
   f:close()
 
   local env_prefix = string.format(
-    "HOME=%s XDG_CONFIG_HOME=%s XDG_DATA_HOME=%s XDG_STATE_HOME=%s XDG_CACHE_HOME=%s XDG_RUNTIME_DIR=%s TMPDIR=%s KAKOUNE_CONFIG_DIR=%s TMUX_TMPDIR=%s ",
+    "HOME=%s XDG_CONFIG_HOME=%s XDG_DATA_HOME=%s XDG_STATE_HOME=%s XDG_CACHE_HOME=%s XDG_RUNTIME_DIR=%s TMPDIR=%s KAKOUNE_CONFIG_DIR=%s KAK_TREE_SITTER_CONFIG=%s TMUX_TMPDIR=%s ",
     T.sh_quote(tmp .. "/home"),
     T.sh_quote(tmp .. "/xdg/config"),
     T.sh_quote(tmp .. "/xdg/data"),
@@ -65,6 +66,7 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
     T.sh_quote(tmp .. "/runtime"),
     T.sh_quote(tmp .. "/runtime"),
     T.sh_quote(ROOT .. "/.kak"),
+    T.sh_quote(kts_cfg or ""),
     T.sh_quote(tmp .. "/tmux")
   )
 
@@ -316,8 +318,8 @@ T.test("UI: git gutter stays visible while typing, never shifts columns, and sav
     local col_clean = func_col(screen_clean)
     T.assert_true(col_clean ~= nil, "could not find 'func main' on clean screen:\n" .. screen_clean)
 
-    -- Type a letter on line 1 (unsaved) and wait for NormalIdle git gutter update
-    s.send("i '/' '/' ' ' Escape")
+    -- Type on line 4 (valid Go comment inside main) so gopls doesn't add a diagnostic column
+    s.send("4 g A ' ' '/' '/' ' ' 'a' Escape")
     local has_gutter, screen_dirty = T.wait_until(2.5, 0.05, function()
       local sc = s.capture()
       return sc:find("▎", 1, true) ~= nil, sc
@@ -327,8 +329,8 @@ T.test("UI: git gutter stays visible while typing, never shifts columns, and sav
     local col_dirty = func_col(screen_dirty)
     T.assert_eq(col_dirty, col_clean, "git gutter shifted buffer horizontally! clean_col=" .. tostring(col_clean) .. " dirty_col=" .. tostring(col_dirty))
 
-    -- Type another letter and confirm gutter does not disappear
-    s.send("i 'x' Escape")
+    -- Type another letter and confirm gutter stays visible and column never shifts
+    s.send("a 'b' Escape")
     T.sleep(0.4)
     local screen_dirty2 = s.capture()
     T.assert_true(screen_dirty2:find("▎", 1, true) ~= nil, "git gutter disappeared after typing another letter:\n" .. screen_dirty2)
