@@ -35,6 +35,7 @@
             go
             gopls
             nil
+            lua-language-server
           ];
 
           text = ''
@@ -121,6 +122,7 @@
             luajit
             kakoune
             kakoune-lsp
+            kak-tree-sitter
             tmux
             fzf
             fd
@@ -225,6 +227,7 @@
             go
             gopls
             nil
+            lua-language-server
           ];
 
           shellHook = ''

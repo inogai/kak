@@ -24,38 +24,6 @@ hook -group mode-status global ModeChange .*:prompt %{
 # One-time plugin & mode initialization (safe for hot-reload)
 try %{
   declare-option -hidden bool kakrc_loaded true
-
-  # LSP (kakoune-lsp)
-  eval %sh{ kak-lsp }
-  lsp-enable
-  set-option global lsp_diagnostic_line_error_sign '●'
-  set-option global lsp_diagnostic_line_warning_sign '▲'
-  set-option global lsp_diagnostic_line_info_sign '◆'
-  set-option global lsp_diagnostic_line_hint_sign '▪'
-
-  hook global BufCreate .*\.lock$ %{
-    set-option buffer filetype json
-  }
-
-  hook global BufSetOption filetype=go %{
-    set-option buffer lsp_servers %{
-      [gopls]
-      root_globs = ["Gopkg.toml", "go.mod", ".git", ".hg"]
-      [gopls.settings.gopls]
-      "ui.semanticTokens" = true
-      usePlaceholders = true
-    }
-  }
-
-  hook global WinSetOption filetype=.* %{
-    hook window -group semantic-tokens BufReload .* %{ try lsp-semantic-tokens }
-    hook window -group semantic-tokens NormalIdle .* %{ try lsp-semantic-tokens }
-    hook window -group semantic-tokens InsertIdle .* %{ try lsp-semantic-tokens }
-    hook -once -always window WinSetOption filetype=.* %{
-      remove-hooks window semantic-tokens
-    }
-  }
-
   declare-user-mode fzf
 
   # Defined once so re-sourcing kakrc inside reload never mutates reload mid-execution
@@ -65,12 +33,12 @@ try %{
   }
 }
 
-# Apply colorscheme after kak-lsp so Moegi faces override kak-lsp defaults
-colorscheme moegi
+# Language intelligence & syntax (sourced before moegi so Moegi overrides default faces)
+source "%val{config}/lsp.kak"
+source "%val{config}/treesitter.kak"
 
-# Anchor LSP hover popup to cursor (like Neovim/Helix) instead of corner
-set-option global lsp_hover_anchor true
-set-option global lsp_hover_max_lines 20
+# Apply colorscheme after kak-lsp & kak-tree-sitter so Moegi faces override defaults
+colorscheme moegi
 
 # Detect bash/sh scripts (extensions, rc files, and #!/usr/bin/env sh|bash shebangs)
 remove-hooks global sh-detect

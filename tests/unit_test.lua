@@ -60,25 +60,32 @@ T.test("pick-fmt grep: preserves file/line/col in first 3 tab fields", function(
   T.assert_match(strip_ansi(disp), "func main")
 end)
 
-T.test("colors/moegi.kak: defines rainbow and undercurl diagnostic faces", function()
+T.test("colors/moegi.kak: defines rainbow, tree-sitter, and undercurl diagnostic faces", function()
   local data = T.read_file(ROOT .. "/.kak/colors/moegi.kak")
   T.assert_true(data ~= nil, "missing .kak/colors/moegi.kak")
   for i = 0, 3 do
     T.assert_match(data, "Rainbow" .. i, "missing Rainbow" .. i .. " face")
   end
+  for _, face in ipairs({ "ts_keyword", "ts_function", "ts_string", "ts_type", "ts_variable", "ts_comment" }) do
+    T.assert_match(data, face, "missing " .. face .. " tree-sitter face")
+  end
   T.assert_match(data, "DiagnosticError%s+default,default,rgb:[0-9a-f]+%+c", "DiagnosticError must use colored undercurl (+c)")
   T.assert_match(data, "DiagnosticWarning%s+default,default,rgb:[0-9a-f]+%+c", "DiagnosticWarning must use colored undercurl (+c)")
 end)
 
-T.test("kakrc: reload command stays inside one-time kakrc_loaded guard", function()
+T.test("kakrc: reload guard, lsp.kak, and treesitter.kak load before moegi", function()
   local data = T.read_file(ROOT .. "/.kak/kakrc")
   T.assert_true(data ~= nil, "missing .kak/kakrc")
   local loaded_pos = data:find("declare%-option %-hidden bool kakrc_loaded true")
   local reload_pos = data:find("define%-command reload")
+  local lsp_pos = data:find('source "%%val{config}/lsp%.kak"')
+  local ts_pos = data:find('source "%%val{config}/treesitter%.kak"')
   local colorscheme_pos = data:find("colorscheme moegi")
-  T.assert_true(loaded_pos and reload_pos and colorscheme_pos, "missing expected kakrc anchors")
+  T.assert_true(loaded_pos and reload_pos and lsp_pos and ts_pos and colorscheme_pos, "missing expected kakrc anchors")
   T.assert_true(reload_pos > loaded_pos and reload_pos < colorscheme_pos,
     "define-command reload must stay inside the one-time kakrc_loaded block to avoid UAF crash")
+  T.assert_true(lsp_pos < colorscheme_pos and ts_pos < colorscheme_pos,
+    "lsp.kak and treesitter.kak must be sourced before colorscheme moegi")
 end)
 
 T.test("yazi-config: Moegi theme.toml and yazi.toml exist with expected sections", function()
