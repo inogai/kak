@@ -1,7 +1,8 @@
 #!/usr/bin/env luajit
 -- Stateless Git Gutter diff parser & hunk navigator for Kakoune
 -- Can be required() for unit tests or invoked directly via CLI:
---   luajit git_gutter.lua update <timestamp> <filepath>
+--   luajit git_gutter.lua update-env <timestamp> <filepath>   (diffs live $kak_selection vs Git index)
+--   luajit git_gutter.lua update <timestamp> <filepath>       (diffs disk file vs Git index)
 --   luajit git_gutter.lua next <cur_line> [hunk_lines...]
 --   luajit git_gutter.lua prev <cur_line> [hunk_lines...]
 
@@ -10,6 +11,7 @@ local M = {}
 local SIGN_ADD = "{GitGutterAdd}▎"
 local SIGN_CHG = "{GitGutterChange}▎"
 local SIGN_DEL = "{GitGutterDelete}▁"
+local SIGN_PAD = "{LineNumbers} "
 
 local function sh_quote(s)
   return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
@@ -84,9 +86,6 @@ function M.parse_diff(diff_text)
 end
 
 --- Find the next hunk line strictly after cur_line (wraps to first hunk).
----@param hunks table
----@param cur_line number
----@return number|nil
 function M.next_hunk(hunks, cur_line)
   if not hunks or #hunks == 0 then return nil end
   for i = 1, #hunks do
@@ -98,9 +97,6 @@ function M.next_hunk(hunks, cur_line)
 end
 
 --- Find the previous hunk line strictly before cur_line (wraps to last hunk).
----@param hunks table
----@param cur_line number
----@return number|nil
 function M.prev_hunk(hunks, cur_line)
   if not hunks or #hunks == 0 then return nil end
   for i = #hunks, 1, -1 do
@@ -111,13 +107,16 @@ function M.prev_hunk(hunks, cur_line)
   return hunks[#hunks]
 end
 
---- Format Kakoune commands to apply git_gutter_flags and git_gutter_hunks.
----@param timestamp string|number
----@param flags table
----@param hunks table
----@return string
+--- Format Kakoune commands to apply git_gutter_ts, git_gutter_flags, and git_gutter_hunks.
+--- Always keeps a 1-column placeholder on line 1 when line 1 has no sign so the
+--- flag-lines gutter width stays permanently locked (zero horizontal jumping).
 function M.format_kak_update(timestamp, flags, hunks)
   local flag_parts = { "set-option buffer git_gutter_flags", tostring(timestamp) }
+
+  local has_line_1 = flags[1] and flags[1]:match("^1|") ~= nil
+  if not has_line_1 then
+    flag_parts[#flag_parts + 1] = kak_quote("1|" .. SIGN_PAD)
+  end
   for i = 1, #flags do
     flag_parts[#flag_parts + 1] = kak_quote(flags[i])
   end
@@ -127,12 +126,21 @@ function M.format_kak_update(timestamp, flags, hunks)
     hunk_parts[#hunk_parts + 1] = tostring(hunks[i])
   end
 
-  return table.concat(flag_parts, " ") .. "\n" .. table.concat(hunk_parts, " ") .. "\n"
+  return string.format("set-option buffer git_gutter_ts %s\n", tostring(timestamp))
+    .. table.concat(flag_parts, " ") .. "\n"
+    .. table.concat(hunk_parts, " ") .. "\n"
 end
 
-local function run_git_diff(filepath)
+local function split_dir_base(filepath)
+  local dir, base = filepath:match("^(.*)/([^/]+)$")
+  if not dir then return ".", filepath end
+  if dir == "" then dir = "/" end
+  return dir, base
+end
+
+local function run_git_diff_disk(filepath)
   if not filepath or filepath == "" then return "" end
-  local dir = filepath:match("^(.*)/[^/]+$") or "."
+  local dir = split_dir_base(filepath)
   local cmd = string.format(
     "git -C %s diff -U0 --no-color --no-ext-diff -- %s 2>/dev/null",
     sh_quote(dir),
@@ -145,13 +153,66 @@ local function run_git_diff(filepath)
   return out
 end
 
+--- Diff live unsaved buffer content against Git index (:./basename) using temp files.
+local function run_git_diff_live(filepath, buf_content)
+  if not filepath or filepath == "" then return "" end
+  local dir, base = split_dir_base(filepath)
+  local tmpdir = os.getenv("TMPDIR") or "/tmp"
+  tmpdir = tmpdir:gsub("/+$", "")
+  local tag = string.format("%s/kak-gg-%d-%d", tmpdir, os.time(), math.random(100000, 999999))
+  local idx_tmp = tag .. ".idx"
+  local buf_tmp = tag .. ".buf"
+
+  local ok_idx = os.execute(string.format(
+    "git -C %s show %s > %s 2>/dev/null",
+    sh_quote(dir),
+    sh_quote(":./" .. base),
+    sh_quote(idx_tmp)
+  ))
+  if ok_idx ~= 0 then
+    os.remove(idx_tmp)
+    return ""
+  end
+
+  local bf = io.open(buf_tmp, "wb")
+  if not bf then
+    os.remove(idx_tmp)
+    return ""
+  end
+  bf:write(buf_content or "")
+  bf:close()
+
+  local p = io.popen(string.format(
+    "git diff --no-index -U0 --no-color --no-ext-diff -- %s %s 2>/dev/null",
+    sh_quote(idx_tmp),
+    sh_quote(buf_tmp)
+  ), "r")
+  local out = ""
+  if p then
+    out = p:read("*a") or ""
+    p:close()
+  end
+
+  os.remove(idx_tmp)
+  os.remove(buf_tmp)
+  return out
+end
+
 -- CLI entrypoint
 if arg and arg[0] and arg[0]:match("git_gutter%.lua$") then
+  math.randomseed(os.time() + math.floor(os.clock() * 1e6))
   local mode = arg[1]
-  if mode == "update" then
+  if mode == "update-env" then
     local ts = arg[2] or "0"
     local filepath = arg[3] or ""
-    local diff = run_git_diff(filepath)
+    local buf = os.getenv("kak_selection") or ""
+    local diff = run_git_diff_live(filepath, buf)
+    local flags, hunks = M.parse_diff(diff)
+    io.write(M.format_kak_update(ts, flags, hunks))
+  elseif mode == "update" then
+    local ts = arg[2] or "0"
+    local filepath = arg[3] or ""
+    local diff = run_git_diff_disk(filepath)
     local flags, hunks = M.parse_diff(diff)
     io.write(M.format_kak_update(ts, flags, hunks))
   elseif mode == "next" or mode == "prev" then

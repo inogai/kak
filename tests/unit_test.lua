@@ -226,21 +226,57 @@ T.test("lua/git_gutter: parses add/change/delete hunks and handles [h / ]h wrap-
   T.assert_eq(gg.prev_hunk(hunks, 1), 11)
   T.assert_eq(gg.prev_hunk({}, 1), nil)
 
-  -- Kakoune command formatting
+  -- Kakoune command formatting (line 1 has delete sign -> no duplicate placeholder)
   local cmd = gg.format_kak_update(42, flags, hunks)
+  T.assert_match(cmd, "set%-option buffer git_gutter_ts 42")
   T.assert_match(cmd, "set%-option buffer git_gutter_flags 42 '1|{GitGutterDelete}▁'")
+  T.assert_true(cmd:find("LineNumbers") == nil, "should not emit LineNumbers placeholder when line 1 has a sign")
   T.assert_match(cmd, "set%-option buffer git_gutter_hunks 1 4 11")
 
-  -- Empty diff clears flags/hunks
+  -- Empty diff still emits 1-column LineNumbers placeholder so gutter width never jumps
   local ef, eh = gg.parse_diff("")
   T.assert_eq(#ef, 0)
   T.assert_eq(#eh, 0)
+  local empty_cmd = gg.format_kak_update(7, ef, eh)
+  T.assert_match(empty_cmd, "set%-option buffer git_gutter_flags 7 '1|{LineNumbers} '")
 
-  -- Moegi defines GitGutter faces
+  -- Moegi defines GitGutter & VSCode-aligned syntax faces
   local moegi = T.read_file(ROOT .. "/.kak/colors/moegi.kak") or ""
-  T.assert_match(moegi, "GitGutterAdd")
-  T.assert_match(moegi, "GitGutterChange")
-  T.assert_match(moegi, "GitGutterDelete")
+  T.assert_match(moegi, "GitGutterAdd%s+rgb:66b395")
+  T.assert_match(moegi, "GitGutterChange%s+rgb:7098d4")
+  T.assert_match(moegi, "GitGutterDelete%s+rgb:ff8787")
+  T.assert_match(moegi, "set%-face global operator rgb:ed9cc2")
+  T.assert_match(moegi, "set%-face global ts_operator rgb:ed9cc2")
+  T.assert_match(moegi, "set%-face global ts_variable_builtin rgb:ed9cc2%+i")
+  T.assert_match(moegi, "set%-face global ts_variable_parameter rgb:a0a5d6")
+end)
+
+T.test("lua/clipboard: base64, OSC52 tmux passthrough, and SSH/macOS/WSL/Linux priority", function()
+  local cb = require("clipboard")
+  T.assert_eq(cb.base64_encode(""), "")
+  T.assert_eq(cb.base64_encode("hello"), "aGVsbG8=")
+  T.assert_eq(cb.base64_encode("a"), "YQ==")
+  T.assert_eq(cb.base64_encode("ab"), "YWI=")
+
+  T.assert_eq(cb.build_osc52("hi", false), "\27]52;c;aGk=\7")
+  T.assert_eq(cb.build_osc52("hi", true), "\27Ptmux;\27\27]52;c;aGk=\7\27\\")
+
+  local function cmds(set)
+    return function(name) return set[name] == true end
+  end
+
+  -- SSH always prefers OSC52 even if pbcopy exists on remote macOS
+  T.assert_eq(cb.select_copy_backend({ SSH_TTY = "/dev/pts/0" }, cmds({ pbcopy = true })), "osc52")
+  -- Local macOS prefers pbcopy
+  T.assert_eq(cb.select_copy_backend({}, cmds({ pbcopy = true })), "pbcopy")
+  -- WSL prefers clip.exe and win32yank/powershell for paste
+  T.assert_eq(cb.select_copy_backend({ WSL_DISTRO_NAME = "Ubuntu" }, cmds({ ["clip.exe"] = true })), "clip.exe")
+  T.assert_eq(cb.select_paste_backend({ WSL_DISTRO_NAME = "Ubuntu" }, cmds({ ["powershell.exe"] = true })), "powershell.exe")
+  T.assert_eq(cb.select_paste_backend({ WSL_DISTRO_NAME = "Ubuntu" }, cmds({ ["win32yank.exe"] = true, ["powershell.exe"] = true })), "win32yank.exe")
+  -- Wayland / X11 / headless fallback
+  T.assert_eq(cb.select_copy_backend({ WAYLAND_DISPLAY = "wayland-0" }, cmds({ ["wl-copy"] = true })), "wl-copy")
+  T.assert_eq(cb.select_copy_backend({ DISPLAY = ":0" }, cmds({ xclip = true })), "xclip")
+  T.assert_eq(cb.select_copy_backend({}, cmds({})), "osc52")
 end)
 
 return T.run("Unit & Contract Tests")

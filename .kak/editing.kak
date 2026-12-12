@@ -22,27 +22,20 @@ hook -group lang-indent global WinSetOption filetype=(rust|python|c|cpp) %{
 }
 
 # System clipboard sync on yank/delete/change + explicit clipboard paste
+# (SSH: OSC52 w/ tmux passthrough; local: pbcopy/clip.exe/wl-copy/xclip, OSC52 fallback)
 remove-hooks global sys-clipboard
 hook -group sys-clipboard global NormalKey y|d|c %{
   nop %sh{
-    (
-      if command -v pbcopy >/dev/null 2>&1; then
-        printf '%s' "$kak_main_reg_dquote" | pbcopy
-      elif command -v wl-copy >/dev/null 2>&1; then
-        printf '%s' "$kak_main_reg_dquote" | wl-copy
-      elif command -v xclip >/dev/null 2>&1; then
-        printf '%s' "$kak_main_reg_dquote" | xclip -selection clipboard
-      fi
-    ) >/dev/null 2>&1 </dev/null &
+    (luajit "$kak_config/lua/clipboard.lua" copy) >/dev/null 2>&1 </dev/null &
   }
 }
 
 define-command -override clipboard-paste-after -docstring 'Paste after cursor from system clipboard' %{
-  execute-keys '!if command -v pbpaste >/dev/null 2>&1; then pbpaste; elif command -v wl-paste >/dev/null 2>&1; then wl-paste -n; elif command -v xclip >/dev/null 2>&1; then xclip -o -selection clipboard; fi<ret>'
+  execute-keys '!luajit "$kak_config/lua/clipboard.lua" paste<ret>'
 }
 
 define-command -override clipboard-paste-before -docstring 'Paste before cursor from system clipboard' %{
-  execute-keys '<a-!>if command -v pbpaste >/dev/null 2>&1; then pbpaste; elif command -v wl-paste >/dev/null 2>&1; then wl-paste -n; elif command -v xclip >/dev/null 2>&1; then xclip -o -selection clipboard; fi<ret>'
+  execute-keys '<a-!>luajit "$kak_config/lua/clipboard.lua" paste<ret>'
 }
 
 # Tab / Shift-Tab cycles completion candidates in Insert mode

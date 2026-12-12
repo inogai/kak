@@ -1,6 +1,7 @@
-# Moegi Dark theme for Kakoune (from nixos-config/home/modules/helix/moegi.nix)
+# Moegi Dark theme for Kakoune
+# Aligned 1:1 with moegi-design/vscode-theme (moegi-dark-color-theme.json)
 
-# Syntax
+# Core syntax (Kakoune built-in highlighters & kak-lsp semantic tokens)
 set-face global value rgb:f6c177
 set-face global type rgb:f3a580
 set-face global variable rgb:a0a5d6
@@ -8,11 +9,11 @@ set-face global module rgb:f3a580
 set-face global function rgb:5fb5be
 set-face global string rgb:74ccaa
 set-face global keyword rgb:ed9cc2
-set-face global operator rgb:737373
+set-face global operator rgb:ed9cc2
 set-face global attribute rgb:5fb5be
-set-face global comment rgb:656565+i
-set-face global documentation rgb:808080+i
-set-face global meta rgb:ed9cc2
+set-face global comment rgb:656565
+set-face global documentation rgb:808080
+set-face global meta rgb:5fb5be
 set-face global builtin rgb:5fb5be
 
 # Markup
@@ -45,13 +46,13 @@ set-face global InfoMono rgb:f3a580+b
 set-face global InfoHeader rgb:74ccaa+b
 set-face global InfoBullet rgb:ed9cc2
 set-face global InfoBlock rgb:74ccaa
-set-face global InfoBlockQuote rgb:999999+i
+set-face global InfoBlockQuote rgb:a0a0a0+i
 set-face global InfoLink rgb:5fb5be+u
 set-face global InfoLinkMono rgb:f6c177+u
 set-face global InfoRule rgb:444444
 set-face global InfoDiagnosticError rgb:ff8787
 set-face global InfoDiagnosticWarning rgb:e7d38f
-set-face global InfoDiagnosticInformation rgb:66b395
+set-face global InfoDiagnosticInformation rgb:7098d4
 set-face global InfoDiagnosticHint rgb:5fb5be
 set-face global Error rgb:181818,rgb:ff8787+b
 set-face global DiagnosticError default,default,rgb:ff8787+c
@@ -70,6 +71,7 @@ set-face global InlayDiagnosticsError rgb:ff8787,rgb:2a2020
 set-face global InlayDiagnosticsWarning rgb:e7d38f,rgb:2a2820
 set-face global InlayDiagnosticsInfo rgb:7098d4,rgb:20242a
 set-face global InlayDiagnosticsHint rgb:5fb5be,rgb:202828
+set-face global InlayHint rgb:818181,rgb:2e2e2e
 set-face global StatusLine rgb:999999,rgb:181818
 set-face global StatusLineMode rgb:181818,rgb:f3a580+b
 set-face global StatusLineInfo rgb:5fb5be,rgb:181818
@@ -86,49 +88,60 @@ set-face global Rainbow1 rgb:5e9c84
 set-face global Rainbow2 rgb:8e7395
 set-face global Rainbow3 rgb:5a7aaa
 
-# Git gutter signs
-set-face global GitGutterAdd rgb:74ccaa,rgb:202020
-set-face global GitGutterChange rgb:e7d38f,rgb:202020
+# Git gutter signs (from Moegi Dark VSCode editorGutter)
+set-face global GitGutterAdd rgb:66b395,rgb:202020
+set-face global GitGutterChange rgb:7098d4,rgb:202020
 set-face global GitGutterDelete rgb:ff8787,rgb:202020
 
-# kak-tree-sitter faces (mapped to Moegi Dark palette)
+# kak-tree-sitter faces (aligned 1:1 with VSCode Moegi Dark tokenColors)
 set-face global ts_attribute rgb:5fb5be
-set-face global ts_comment rgb:656565+i
-set-face global ts_constant rgb:f6c177
+set-face global ts_comment rgb:656565
+set-face global ts_constant rgb:a0a5d6
+set-face global ts_constant_builtin rgb:f6c177
+set-face global ts_constant_character rgb:f6c177
+set-face global ts_constant_character_escape rgb:5fb5be
+set-face global ts_constant_macro rgb:5fb5be
+set-face global ts_constant_numeric rgb:f6c177
 set-face global ts_constructor rgb:f3a580
 set-face global ts_diff rgb:dddddd
-set-face global ts_diff_plus rgb:74ccaa
+set-face global ts_diff_plus rgb:66b395
 set-face global ts_diff_minus rgb:ff8787
-set-face global ts_diff_delta rgb:e7d38f
-set-face global ts_embedded rgb:dddddd
-set-face global ts_error rgb:ff8787
+set-face global ts_diff_delta rgb:7098d4
+set-face global ts_embedded rgb:d4d4d4
+set-face global ts_error rgb:e47474
 set-face global ts_function rgb:5fb5be
 set-face global ts_hint rgb:5fb5be
 set-face global ts_include rgb:ed9cc2
 set-face global ts_info rgb:7098d4
 set-face global ts_keyword rgb:ed9cc2
-set-face global ts_label rgb:f3a580
+set-face global ts_keyword_directive rgb:5fb5be
+set-face global ts_label rgb:c8c8c8
 set-face global ts_load rgb:ed9cc2
 set-face global ts_markup rgb:dddddd
-set-face global ts_markup_bold rgb:dddddd+b
+set-face global ts_markup_bold rgb:a0a5d6+b
 set-face global ts_markup_heading rgb:74ccaa+b
-set-face global ts_markup_italic rgb:dddddd+i
-set-face global ts_markup_link rgb:5fb5be+u
+set-face global ts_markup_italic rgb:a0a5d6+i
+set-face global ts_markup_link rgb:5fb5be
+set-face global ts_markup_link_text rgb:5fb5be
+set-face global ts_markup_link_uri rgb:808080+u
+set-face global ts_markup_link_url rgb:808080+u
 set-face global ts_markup_list rgb:5fb5be
-set-face global ts_markup_quote rgb:999999+i
+set-face global ts_markup_quote rgb:a0a0a0+i
 set-face global ts_markup_raw rgb:f6c177
 set-face global ts_markup_strikethrough rgb:656565+s
 set-face global ts_namespace rgb:f3a580
-set-face global ts_operator rgb:737373
+set-face global ts_operator rgb:ed9cc2
 set-face global ts_punctuation rgb:737373
 set-face global ts_special rgb:5fb5be
 set-face global ts_string rgb:74ccaa
+set-face global ts_string_escape rgb:5fb5be
+set-face global ts_string_regexp rgb:f6c177
 set-face global ts_tag rgb:ed9cc2
 set-face global ts_text rgb:dddddd
 set-face global ts_type rgb:f3a580
 set-face global ts_type_enum rgb:f3a580
 set-face global ts_variable rgb:a0a5d6
-set-face global ts_variable_builtin rgb:5fb5be
+set-face global ts_variable_builtin rgb:ed9cc2+i
 set-face global ts_variable_other rgb:a0a5d6
-set-face global ts_variable_parameter rgb:f6c177
+set-face global ts_variable_parameter rgb:a0a5d6
 set-face global ts_warning rgb:e7d38f
