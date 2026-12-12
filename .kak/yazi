@@ -33,8 +33,14 @@ fi
 
 log "BEFORE_POPUP start=$start tmp=$tmp"
 tmux display-popup -E -d "$PWD" -w 85% -h 80% -b rounded -T " Yazi " \
-  env -u TMUX -u TMUX_PANE -u TERM_PROGRAM TERM=xterm-256color \
-  yazi --chooser-file="$tmp" "$start" 2>"$errlog" || true
+  sh -c '
+    printf "%s [popup] YAZI_START\n" "$(date +%H:%M:%S)" >> "$3"
+    YAZI_LOG=debug env -u TMUX -u TMUX_PANE -u TERM_PROGRAM TERM=xterm-256color \
+      yazi --chooser-file="$1" "$2"
+    rc=$?
+    printf "%s [popup] YAZI_EXIT rc=%s\n" "$(date +%H:%M:%S)" "$rc" >> "$3"
+    exit "$rc"
+  ' _ "$tmp" "$start" "$tracelog" 2>"$errlog" || true
 log "AFTER_POPUP tmp_bytes=$(wc -c < "$tmp" | tr -d ' ')"
 
 if [ ! -s "$tmp" ]; then
