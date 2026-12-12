@@ -4,18 +4,7 @@
 remove-hooks global pick-recent-track
 hook -group pick-recent-track global BufOpenFile .* %{
   nop %sh{
-    f="$kak_buffile"
-    [ -f "$f" ] || exit 0
-    (
-      state_dir="${XDG_STATE_HOME:-$PWD/.sandbox/xdg/state}"
-      mkdir -p "$state_dir"
-      hist="$state_dir/recent-files"
-      tmp="$hist.tmp.$$"
-      {
-        printf '%s\n' "$f"
-        [ -f "$hist" ] && grep -Fxv "$f" "$hist" | head -n 199 || true
-      } > "$tmp" && mv "$tmp" "$hist"
-    ) >/dev/null 2>&1 </dev/null &
+    (luajit "$kak_config/lua/mru.lua" "$kak_buffile") >/dev/null 2>&1 </dev/null &
   }
 }
 

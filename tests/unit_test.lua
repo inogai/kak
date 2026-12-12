@@ -147,4 +147,46 @@ T.test("lua/indent: auto-detects 2-space indent and respects indentwidth=0", fun
   T.assert_eq(#empty_guides, 0)
 end)
 
+T.test("lua/buffer_decor: emits decor_ts, rainbow_ranges, and indent_guides in one pass", function()
+  local bd = require("buffer_decor")
+  local out = bd.format_kak("42", "func f() {\n  return (1)\n}\n", 4)
+  T.assert_match(out, "set%-option buffer decor_ts 42")
+  T.assert_match(out, "set%-option buffer rainbow_ranges 42 .*1%.7%+1|Rainbow0")
+  T.assert_match(out, "set%-option buffer indent_guides 42 .*2%.1%+1|{Whitespace}▏")
+end)
+
+T.test("lua/pick: builds Kakoune commands safely across all actions and edge cases", function()
+  local pick = require("pick")
+  local q, sel = pick.parse_fzf_output("my query\nsrc/a'b.go\tdisplay\n")
+  T.assert_eq(q, "my query")
+  T.assert_eq(sel, "src/a'b.go\tdisplay")
+
+  T.assert_eq(pick.build_cmd("edit", "src/a'b.go\tdisplay"), "edit -existing 'src/a''b.go'")
+  T.assert_eq(pick.build_cmd("buffer", "*debug*\t*debug*"), "buffer '*debug*'")
+  T.assert_eq(pick.build_cmd("jump", "a.go\t12\t5\tpreview"), "edit 'a.go' 12 5")
+  T.assert_eq(pick.build_cmd("jump", "a.go:12:"), "edit 'a.go' 12 1")
+  T.assert_eq(pick.build_cmd("jump-line", "\27[32m42\27[0m:hello"), "execute-keys '42g'")
+  T.assert_eq(pick.build_cmd("git-status", "R  old.go -> new'file.go"), "edit 'new''file.go'")
+  T.assert_eq(pick.build_cmd("git-show", "\27[33mabc1234\27[0m feat: msg"), "git-show-commit 'abc1234'")
+  T.assert_eq(pick.build_cmd("git-checkout", "* remotes/origin/main  abc123"), "git-checkout-branch 'main'")
+  T.assert_eq(pick.build_cmd("paste-reg", "a: hello"), "execute-keys '\"ap'")
+end)
+
+T.test("lua/yazi: escapes filenames and builds multi-file edit commands", function()
+  local yazi = require("yazi")
+  T.assert_eq(yazi.build_edit_cmds({}), nil)
+  T.assert_eq(
+    yazi.build_edit_cmds({ "a.go", "it's.lua" }),
+    "edit -existing 'a.go'; edit -existing 'it''s.lua'; "
+  )
+end)
+
+T.test("lua/mru: deduplicates, prepends latest, and caps list length", function()
+  local mru = require("mru")
+  local res = mru.update_list({ "a.go", "b.go", "c.go" }, "b.go", 3)
+  T.assert_eq(table.concat(res, ","), "b.go,a.go,c.go")
+  local capped = mru.update_list({ "a", "b", "c" }, "d", 3)
+  T.assert_eq(table.concat(capped, ","), "d,a,b")
+end)
+
 return T.run("Unit & Contract Tests")
