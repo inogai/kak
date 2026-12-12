@@ -30,6 +30,7 @@
             fd
             ripgrep
             bat
+            yazi
             go
             gopls
             nil
@@ -102,6 +103,7 @@
             fd
             ripgrep
             bat
+            yazi
             go
             gopls
             nil

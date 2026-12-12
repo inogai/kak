@@ -1,0 +1,29 @@
+#!/usr/bin/env sh
+set -eu
+
+session="$1"
+client="$2"
+target="${3:-.}"
+
+if ! command -v yazi >/dev/null 2>&1; then
+  printf "evaluate-commands -client '%s' %%{ echo -markup '{Error}yazi not found in PATH' }\n" "$client" | kak -p "$session"
+  exit 0
+fi
+
+tmp=$(mktemp "${TMPDIR:-/tmp}/kak-yazi.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+
+if [ -n "$target" ] && [ -e "$target" ]; then
+  tmux display-popup -E -w 85% -h 80% -b rounded -T " Yazi " -- yazi "$target" --chooser-file="$tmp" || true
+else
+  tmux display-popup -E -w 85% -h 80% -b rounded -T " Yazi " -- yazi . --chooser-file="$tmp" || true
+fi
+
+[ -s "$tmp" ] || exit 0
+
+esc() { printf "%s" "$1" | sed "s/'/''/g"; }
+
+while IFS= read -r file; do
+  [ -n "$file" ] || continue
+  printf "evaluate-commands -client '%s' %%{ edit '%s' }\n" "$(esc "$client")" "$(esc "$file")" | kak -p "$session"
+done < "$tmp"
