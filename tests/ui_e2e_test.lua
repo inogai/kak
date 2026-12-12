@@ -12,18 +12,31 @@ local function with_kak_session(fn)
   local state = tmp .. "/xdg/state"
 
   T.exec(string.format(
-    "mkdir -p %s %s %s %s %s %s %s && chmod 700 %s %s %s",
+    "mkdir -p %s %s %s %s %s %s %s %s %s && chmod 700 %s %s %s",
     T.sh_quote(tmp .. "/home"),
     T.sh_quote(tmp .. "/xdg/config"),
-    T.sh_quote(tmp .. "/xdg/data"),
+    T.sh_quote(tmp .. "/xdg/data/kak-tree-sitter"),
+    T.sh_quote(tmp .. "/home/Library/Application Support/kak-tree-sitter"),
     T.sh_quote(state),
     T.sh_quote(tmp .. "/xdg/cache"),
     T.sh_quote(tmp .. "/tmux"),
     T.sh_quote(tmp .. "/runtime"),
+    T.sh_quote(tmp .. "/xdg/data"),
     T.sh_quote(tmp .. "/home"),
     T.sh_quote(tmp .. "/tmux"),
     T.sh_quote(tmp .. "/runtime")
   ))
+
+  local kts_data = os.getenv("KAK_TREE_SITTER_DATA")
+  if kts_data and kts_data ~= "" then
+    T.exec(string.format(
+      "ln -sfn %s %s && ln -sfn %s %s && ln -sfn %s %s && ln -sfn %s %s",
+      T.sh_quote(kts_data .. "/grammars"), T.sh_quote(tmp .. "/xdg/data/kak-tree-sitter/grammars"),
+      T.sh_quote(kts_data .. "/queries"), T.sh_quote(tmp .. "/xdg/data/kak-tree-sitter/queries"),
+      T.sh_quote(kts_data .. "/grammars"), T.sh_quote(tmp .. "/home/Library/Application Support/kak-tree-sitter/grammars"),
+      T.sh_quote(kts_data .. "/queries"), T.sh_quote(tmp .. "/home/Library/Application Support/kak-tree-sitter/queries")
+    ))
+  end
 
   local f = assert(io.open(conf, "w"))
   f:write([[
@@ -321,6 +334,22 @@ T.test("UI: git gutter stays visible while typing, never shifts columns, and sav
     local screen_saved = s.capture()
     T.assert_true(screen_saved:find("error running hook") == nil, "BufWritePost hook error on :w:\n" .. screen_saved)
     T.assert_true(screen_saved:find("▎", 1, true) ~= nil, "git gutter disappeared after :w:\n" .. screen_saved)
+  end)
+end)
+
+T.test("UI: kak-tree-sitter highlights Go buffer with Nix-provided grammars + Helix queries", function()
+  local kts_data = os.getenv("KAK_TREE_SITTER_DATA")
+  if not kts_data or kts_data == "" then return end
+  with_kak_session(function(s)
+    -- Echo tree_sitter_lang and tree_sitter_hl_ranges into a marker file to verify real highlighting
+    local out_file = s.tmp .. "/kts_check.txt"
+    local ok, content = T.wait_until(4.0, 0.2, function()
+      s.send("':' 'nop %sh{ printf \"%s|%s\" \"$kak_opt_tree_sitter_lang\" \"$kak_opt_tree_sitter_hl_ranges\" > " .. out_file .. " }' Enter")
+      T.sleep(0.15)
+      local c = T.read_file(out_file) or ""
+      return c:find("^go|") ~= nil and c:find("ts_") ~= nil, c
+    end)
+    T.assert_true(ok, "expected kak-tree-sitter to highlight sample.go with ts_* faces; got: " .. tostring(content))
   end)
 end)
 
