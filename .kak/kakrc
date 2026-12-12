@@ -67,6 +67,10 @@ try %{
 # Apply colorscheme after kak-lsp so Moegi faces override kak-lsp defaults
 colorscheme moegi
 
+# Anchor LSP hover popup to cursor (like Neovim/Helix) instead of corner
+set-option global lsp_hover_anchor true
+set-option global lsp_hover_max_lines 20
+
 remove-hooks global kakrc-reload
 hook -group kakrc-reload global BufWritePost .*/\.kak/.*\.kak %{
   reload
