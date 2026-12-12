@@ -75,6 +75,7 @@ path = "%s"
         pkgs.writeShellApplication {
           name = "kak-try";
           runtimeInputs = with pkgs; [
+            coreutils
             kakoune
             kakoune-lsp
             kak-tree-sitter
@@ -98,7 +99,7 @@ path = "%s"
               state_dir="$PWD/.sandbox"
               kak_cfg="$PWD/.kak"
             else
-              state_dir="$PWD/.kak-sandbox"
+              state_dir="''${XDG_STATE_HOME:-$HOME/.local/state}/kak-try"
               kak_cfg="${defaultKakConfig}"
             fi
 
@@ -145,7 +146,10 @@ path = "%s"
             set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
             EOF
 
-            exec tmux -S "$state_dir/tmux/tmux.sock" -f "$state_dir/tmux/tmux.conf" new-session -A -s kak -- kak "$@"
+            read -r pwd_hash _ < <(printf '%s' "$PWD" | cksum)
+            sess_name="kak-$pwd_hash"
+
+            exec tmux -S "$state_dir/tmux/tmux.sock" -f "$state_dir/tmux/tmux.conf" new-session -A -s "$sess_name" -- kak "$@"
           '';
         };
       mkArtideck =

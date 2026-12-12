@@ -54,6 +54,12 @@ hook -group sh-detect global BufOpenFile .* %{
   }
 }
 
+# Detect Roc source files (for kak-tree-sitter using bundled Helix roc grammar)
+remove-hooks global roc-detect
+hook -group roc-detect global BufCreate .*\.roc$ %{
+  set-option buffer filetype roc
+}
+
 # Yazi popup file manager
 define-command -override yazi-open %{
   nop %sh{
