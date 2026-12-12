@@ -112,13 +112,22 @@ EOF
 
 hook -group lsp-servers global BufSetOption filetype=(c|cpp) %{
   evaluate-commands %sh{
-    command -v clangd >/dev/null 2>&1 || exit 0
-    cat <<'EOF'
+    if command -v clice >/dev/null 2>&1; then
+      cat <<'EOF'
+set-option buffer lsp_servers %{
+  [clice]
+  args = ["serve"]
+  root_globs = ["compile_commands.json", "clice.toml", ".git"]
+}
+EOF
+    elif command -v clangd >/dev/null 2>&1; then
+      cat <<'EOF'
 set-option buffer lsp_servers %{
   [clangd]
   root_globs = ["compile_commands.json", ".clangd", ".git"]
 }
 EOF
+    fi
   }
 }
 
