@@ -33,7 +33,7 @@ fi
 
 log "BEFORE_POPUP start=$start tmp=$tmp"
 tmux set -g allow-passthrough all 2>/dev/null || true
-tmux new-pane -O -W -c "$PWD" -x 85% -y 80% -X 7% -Y 10% -B rounded -T " Yazi " \
+tmux new-pane -O -W -c "$PWD" -x 85% -y 80% -X 7% -Y 10% -B single -T " Yazi " \
   sh -c '
     printf "%s [pane] YAZI_START\n" "$(date +%H:%M:%S)" >> "$3"
     yazi --chooser-file="$1" "$2"
