@@ -140,25 +140,61 @@
           name = "kak-watch";
           runtimeInputs = with pkgs; [
             coreutils
+            findutils
+            (mkKakTest pkgs)
           ];
           text = ''
             set -euo pipefail
-            echo "[kak-watch] watching flake.nix & flake.lock (Ctrl-C to stop)..."
-            sig() {
+            state_dir="$PWD/.sandbox/xdg/state"
+            mkdir -p "$state_dir"
+            log_file="$state_dir/last-e2e.log"
+
+            flake_sig() {
               stat -f '%m' flake.nix flake.lock 2>/dev/null || stat -c '%Y' flake.nix flake.lock 2>/dev/null
             }
-            last="$(sig)"
+            code_sig() {
+              find .kak tests -type f 2>/dev/null | sort | while IFS= read -r f; do
+                stat -f '%m %N' "$f" 2>/dev/null || stat -c '%Y %n' "$f" 2>/dev/null
+              done
+            }
+
+            run_tests() {
+              ts="$(date +%H:%M:%S)"
+              echo "[kak-watch] $ts running kak-test..."
+              tmp_log="$log_file.tmp"
+              {
+                echo "=== kak-test @ $ts ==="
+                if kak-test; then
+                  echo "EXIT_CODE=0"
+                else
+                  echo "EXIT_CODE=$?"
+                fi
+              } 2>&1 | tee "$tmp_log"
+              mv "$tmp_log" "$log_file"
+            }
+
+            echo "[kak-watch] watching flake.nix, .kak/, tests/ -> $log_file (Ctrl-C to stop)"
+            last_flake="$(flake_sig)"
+            last_code="$(code_sig)"
+            run_tests
+
             while true; do
               sleep 1
-              cur="$(sig)"
-              if [ "$cur" != "$last" ]; then
-                last="$cur"
+              cur_flake="$(flake_sig)"
+              if [ "$cur_flake" != "$last_flake" ]; then
+                last_flake="$cur_flake"
                 echo "[kak-watch] $(date +%H:%M:%S) flake changed -> warming nix eval & build..."
                 if nix print-dev-env >/dev/null 2>&1 && nix build --no-link 2>&1; then
-                  echo "[kak-watch] $(date +%H:%M:%S) ready (run 'direnv reload' if PATH changed)"
+                  echo "[kak-watch] $(date +%H:%M:%S) nix ready"
                 else
-                  echo "[kak-watch] $(date +%H:%M:%S) build failed"
+                  echo "[kak-watch] $(date +%H:%M:%S) nix build failed"
                 fi
+              fi
+
+              cur_code="$(code_sig)"
+              if [ "$cur_code" != "$last_code" ]; then
+                last_code="$cur_code"
+                run_tests
               fi
             done
           '';
