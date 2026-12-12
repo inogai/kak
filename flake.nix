@@ -134,69 +134,46 @@
             exec luajit "$PWD/tests/run.lua" "$@"
           '';
         };
+      mkKakBench =
+        pkgs:
+        pkgs.writeShellApplication {
+          name = "kak-bench";
+          runtimeInputs = with pkgs; [
+            luajit
+            kakoune
+            gawk
+            coreutils
+          ];
+          text = ''
+            set -euo pipefail
+            export KAK_REPO_ROOT="$PWD"
+            exec luajit "$PWD/tests/bench.lua" "$@"
+          '';
+        };
+      mkKakd =
+        pkgs:
+        pkgs.writeShellApplication {
+          name = "kakd";
+          runtimeInputs = with pkgs; [
+            luajit
+            coreutils
+            findutils
+            (mkKakTest pkgs)
+            (mkKakBench pkgs)
+          ];
+          text = ''
+            set -euo pipefail
+            export KAK_REPO_ROOT="$PWD"
+            exec luajit "$PWD/scripts/kakd.lua" "$@"
+          '';
+        };
       mkKakWatch =
         pkgs:
         pkgs.writeShellApplication {
           name = "kak-watch";
-          runtimeInputs = with pkgs; [
-            coreutils
-            findutils
-            (mkKakTest pkgs)
-          ];
+          runtimeInputs = [ (mkKakd pkgs) ];
           text = ''
-            set -euo pipefail
-            state_dir="$PWD/.sandbox/xdg/state"
-            mkdir -p "$state_dir"
-            log_file="$state_dir/last-e2e.log"
-
-            flake_sig() {
-              stat -f '%m' flake.nix flake.lock 2>/dev/null || stat -c '%Y' flake.nix flake.lock 2>/dev/null
-            }
-            code_sig() {
-              find .kak tests -type f 2>/dev/null | sort | while IFS= read -r f; do
-                stat -f '%m %N' "$f" 2>/dev/null || stat -c '%Y %n' "$f" 2>/dev/null
-              done
-            }
-
-            run_tests() {
-              ts="$(date +%H:%M:%S)"
-              echo "[kak-watch] $ts running kak-test..."
-              tmp_log="$log_file.tmp"
-              {
-                echo "=== kak-test @ $ts ==="
-                if kak-test; then
-                  echo "EXIT_CODE=0"
-                else
-                  echo "EXIT_CODE=$?"
-                fi
-              } 2>&1 | tee "$tmp_log"
-              mv "$tmp_log" "$log_file"
-            }
-
-            echo "[kak-watch] watching flake.nix, .kak/, tests/ -> $log_file (Ctrl-C to stop)"
-            last_flake="$(flake_sig)"
-            last_code="$(code_sig)"
-            run_tests
-
-            while true; do
-              sleep 1
-              cur_flake="$(flake_sig)"
-              if [ "$cur_flake" != "$last_flake" ]; then
-                last_flake="$cur_flake"
-                echo "[kak-watch] $(date +%H:%M:%S) flake changed -> warming nix eval & build..."
-                if nix print-dev-env >/dev/null 2>&1 && nix build --no-link 2>&1; then
-                  echo "[kak-watch] $(date +%H:%M:%S) nix ready"
-                else
-                  echo "[kak-watch] $(date +%H:%M:%S) nix build failed"
-                fi
-              fi
-
-              cur_code="$(code_sig)"
-              if [ "$cur_code" != "$last_code" ]; then
-                last_code="$cur_code"
-                run_tests
-              fi
-            done
+            exec kakd "$@"
           '';
         };
     in
@@ -204,12 +181,23 @@
       packages = forAllSystems (pkgs: {
         default = mkKakTry pkgs;
         kak-try = mkKakTry pkgs;
+        kakd = mkKakd pkgs;
+        kak-test = mkKakTest pkgs;
+        kak-bench = mkKakBench pkgs;
       });
 
       apps = forAllSystems (pkgs: {
         default = {
           type = "app";
           program = "${mkKakTry pkgs}/bin/kak-try";
+        };
+        kakd = {
+          type = "app";
+          program = "${mkKakd pkgs}/bin/kakd";
+        };
+        kak-bench = {
+          type = "app";
+          program = "${mkKakBench pkgs}/bin/kak-bench";
         };
       });
 
@@ -218,6 +206,8 @@
           packages = with pkgs; [
             (mkKakTry pkgs)
             (mkKakTest pkgs)
+            (mkKakBench pkgs)
+            (mkKakd pkgs)
             (mkKakWatch pkgs)
             (mkAdeck pkgs)
             (mkArtideck pkgs)
