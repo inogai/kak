@@ -73,10 +73,18 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
     return n
   end
 
+  local function floating_pane_id()
+    local rc, out = tmux("list-panes -t kak -F '#{pane_floating_flag} #{pane_id}'")
+    if rc ~= 0 then return nil end
+    for line in out:gmatch("[^\n]+") do
+      local flag, id = line:match("^(%d+)%s+(%%%d+)$")
+      if flag == "1" then return id end
+    end
+    return nil
+  end
+
   local function has_floating_pane()
-    local rc, out = tmux("list-panes -t kak -F '#{pane_floating_flag}'")
-    if rc ~= 0 then return false end
-    return out:find("1") ~= nil
+    return floating_pane_id() ~= nil
   end
 
   -- Create sample file inside tmp so tests don't depend on gitignored playground/
@@ -92,6 +100,21 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
     T.sh_quote(sample)
   ))
   T.assert_eq(rc, 0, "failed to launch headless tmux+kak: " .. out)
+
+  -- Attach a headless PTY client so display-popup (fzf --tmux) has a current client
+  local client_pid_file = tmp .. "/client.pid"
+  os.execute(string.format(
+    "(sleep 30 | %sscript -q /dev/null tmux -S %s attach -t kak >/dev/null 2>&1 & echo $! > %s) >/dev/null 2>&1",
+    env_prefix,
+    T.sh_quote(sock),
+    T.sh_quote(client_pid_file)
+  ))
+
+  -- Wait for tmux to register the attached client
+  T.wait_until(2.0, 0.05, function()
+    local crc, cout = tmux("list-clients -t kak")
+    return crc == 0 and cout:find("/dev/") ~= nil, cout
+  end)
 
   -- Wait for Kakoune modeline to render
   local ready = T.wait_until(4.0, 0.05, function()
@@ -113,10 +136,16 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
     capture = capture,
     send = send,
     pane_count = pane_count,
+    floating_pane_id = floating_pane_id,
     has_floating_pane = has_floating_pane,
   })
 
   tmux("kill-server")
+  local cpid = T.read_file(client_pid_file)
+  if cpid then
+    cpid = cpid:gsub("%s+", "")
+    if cpid ~= "" then os.execute("kill " .. cpid .. " >/dev/null 2>&1") end
+  end
   T.exec("rm -rf " .. T.sh_quote(tmp))
 
   if not ok then error(err, 0) end
@@ -152,22 +181,30 @@ T.test("UI: <space> e opens Yazi modal floating pane and q closes in < 1.5s", fu
     T.sleep(0.1)
     s.send("e")
 
-    local opened = T.wait_until(3.0, 0.05, function()
-      return s.has_floating_pane(), nil
+    local opened, fpid = T.wait_until(3.0, 0.05, function()
+      local id = s.floating_pane_id()
+      return id ~= nil, id
     end)
     local errlog = T.read_file(s.state .. "/yazi-popup.log") or ""
     T.assert_true(opened, "Yazi floating pane did not open; yazi-popup.log=" .. errlog)
 
-    -- Give Yazi a brief moment to initialize input loop, then press q and time exit
-    T.sleep(0.3)
+    -- Wait for Yazi UI to render inside the floating pane before pressing q
+    T.wait_until(2.0, 0.05, function()
+      local _, fscreen = s.tmux("capture-pane -t " .. fpid .. " -p")
+      return fscreen:find("sample%.go") ~= nil or fscreen:find("NOR") ~= nil, fscreen
+    end)
+
     local t0 = T.now()
-    s.send("q")
+    s.tmux("send-keys -t " .. fpid .. " q")
     local closed = T.wait_until(3.0, 0.05, function()
       return not s.has_floating_pane() and s.pane_count() == 1, nil
     end)
     local elapsed = T.now() - t0
 
-    T.assert_true(closed, "Yazi floating pane did not close after pressing q")
+    if not closed then
+      local _, fscreen = s.tmux("capture-pane -t " .. fpid .. " -p")
+      error("Yazi floating pane did not close after pressing q; pane:\n" .. tostring(fscreen))
+    end
     T.assert_lt(elapsed, 1.5, "Yazi took too long to close (passthrough hang regression?)")
 
     errlog = T.read_file(s.state .. "/yazi-popup.log") or ""
