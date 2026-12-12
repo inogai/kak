@@ -84,7 +84,7 @@ define-command -override -params ..1 pick-files %{
       fd --type f --hidden --exclude .git --strip-cwd-prefix | "$fmt" file | \
         "$kak_config/pick" "$kak_session" "$kak_client" "Files (C-h no-hidden, C-i no-ignore)" "edit" \
           --query "$query" \
-          --delimiter="$(printf '\t')" --with-nth=2.. \
+          --delimiter='\t' --with-nth=2.. \
           --bind "ctrl-h:reload(fd --type f --exclude .git --strip-cwd-prefix | '$fmt' file)" \
           --bind "ctrl-i:reload(fd --type f --hidden --no-ignore --exclude .git --strip-cwd-prefix | '$fmt' file)" \
           --preview "bat --color=always --style=numbers --line-range=:200 {1}"
@@ -102,7 +102,7 @@ define-command -override -params ..1 pick-buffers %{
       eval set -- "$kak_quoted_buflist"
       printf '%s\n' "$@" | "$fmt" file | "$kak_config/pick" "$kak_session" "$kak_client" "Buffers" "buffer" \
         --query "$query" \
-        --delimiter="$(printf '\t')" --with-nth=2.. \
+        --delimiter='\t' --with-nth=2.. \
         --preview "bat --color=always --style=numbers --line-range=:200 {1} 2>/dev/null || echo 'scratch buffer'"
     ) >/dev/null 2>&1 </dev/null &
   }
@@ -119,7 +119,7 @@ define-command -override -params ..1 pick-recent %{
     (
       [ -f "$hist" ] && cat "$hist" | "$fmt" file | "$kak_config/pick" "$kak_session" "$kak_client" "Recent Files" "edit" \
         --query "$query" \
-        --delimiter="$(printf '\t')" --with-nth=2.. \
+        --delimiter='\t' --with-nth=2.. \
         --preview "bat --color=always --style=numbers --line-range=:200 {1}"
     ) >/dev/null 2>&1 </dev/null &
   }
@@ -137,7 +137,7 @@ define-command -override -params ..1 pick-grep %{
         "$kak_config/pick" "$kak_session" "$kak_client" "Live Grep (C-h no-hidden, C-i no-ignore)" "jump" \
           --disabled \
           --query "$query" \
-          --delimiter="$(printf '\t')" --with-nth=4.. \
+          --delimiter='\t' --with-nth=4.. \
           --bind "change:reload:$rg_base --hidden -- {q} 2>/dev/null | '$fmt' grep || true" \
           --bind "ctrl-h:reload:$rg_base -- {q} 2>/dev/null | '$fmt' grep || true" \
           --bind "ctrl-i:reload:$rg_base --hidden --no-ignore -- {q} 2>/dev/null | '$fmt' grep || true" \
@@ -261,7 +261,7 @@ define-command -override -params ..1 pick-git-files %{
       git ls-files 2>/dev/null | "$fmt" file | \
         "$kak_config/pick" "$kak_session" "$kak_client" "Git Files" "edit" \
           --query "$query" \
-          --delimiter="$(printf '\t')" --with-nth=2.. \
+          --delimiter='\t' --with-nth=2.. \
           --preview "bat --color=always --style=numbers --line-range=:200 {1}"
     ) >/dev/null 2>&1 </dev/null &
   }

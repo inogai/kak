@@ -26,7 +26,7 @@ out=$(
     --pointer='▌' \
     --preview-window='right,55%,border-line' \
     --color='bg:#181818,fg:#cccccc,bg+:#181818,fg+:#dddddd:reverse,gutter:#181818,preview-bg:#181818,border:#444444,preview-border:#444444,separator:#444444,hl:#66b395,hl+:#66b395:reverse:bold:underline,label:#9d9d9d,header:#9d9d9d,info:#777777,pointer:#ff8787,prompt:#ff8787,marker:#66b395,spinner:#ff8787' \
-    "$@"
+    "$@" 2>"$state_dir/pick.err.log"
 ) || exit 0
 
 query=$(printf '%s\n' "$out" | sed -n '1p')
