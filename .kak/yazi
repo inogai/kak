@@ -8,8 +8,16 @@ target="${3:-.}"
 state_dir="${XDG_STATE_HOME:-$PWD/.sandbox/xdg/state}"
 mkdir -p "$state_dir"
 errlog="$state_dir/yazi-popup.log"
+tracelog="$state_dir/yazi-trace.log"
+
+log() {
+  printf '%s [pid=%s] %s\n' "$(date +%H:%M:%S)" "$$" "$*" >> "$tracelog"
+}
+
+log "ENTER session=$session client=$client target=$target"
 
 if ! command -v yazi >/dev/null 2>&1; then
+  log "ERR yazi not found"
   printf "evaluate-commands -client '%s' %%{ echo -markup '{Error}yazi not found in PATH' }\n" "$client" | kak -p "$session"
   exit 0
 fi
@@ -23,18 +31,30 @@ else
   start="."
 fi
 
+log "BEFORE_POPUP start=$start tmp=$tmp"
 tmux display-popup -E -d "$PWD" -w 85% -h 80% -b rounded -T " Yazi " \
   yazi --chooser-file="$tmp" "$start" 2>"$errlog" || true
+log "AFTER_POPUP tmp_bytes=$(wc -c < "$tmp" | tr -d ' ')"
 
-[ -s "$tmp" ] || exit 0
+if [ ! -s "$tmp" ]; then
+  log "EXIT_EMPTY (cancelled, skipping while + kak -p)"
+  exit 0
+fi
 
 esc() { printf "%s" "$1" | sed "s/'/''/g"; }
 
 cmds=""
 while IFS= read -r file || [ -n "$file" ]; do
   [ -n "$file" ] || continue
+  log "READ_FILE $file"
   cmds="${cmds}edit -existing '$(esc "$file")'; "
 done < "$tmp"
 
-[ -n "$cmds" ] || exit 0
+if [ -z "$cmds" ]; then
+  log "EXIT_NO_CMDS"
+  exit 0
+fi
+
+log "BEFORE_KAK_P cmds=$cmds"
 printf "evaluate-commands -client '%s' %%{ %s}\n" "$(esc "$client")" "$cmds" | kak -p "$session"
+log "AFTER_KAK_P"
