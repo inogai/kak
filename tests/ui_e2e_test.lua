@@ -107,11 +107,13 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
   ))
   T.assert_eq(rc, 0, "failed to launch headless tmux+kak: " .. out)
 
-  -- Attach a headless PTY client so display-popup (fzf --tmux) has a current client
+  -- Attach a headless PTY client that answers terminal capability queries (DA1/XTVERSION/OSC11)
+  -- so both fzf --tmux and Yazi (tmux allow-passthrough) behave like a real terminal.
   local client_pid_file = tmp .. "/client.pid"
   os.execute(string.format(
-    "(sleep 30 | %sscript -q /dev/null tmux -S %s attach -t kak >/dev/null 2>&1 & echo $! > %s) >/dev/null 2>&1",
+    "(%sluajit %s %s kak >/dev/null 2>&1 & echo $! > %s) >/dev/null 2>&1",
     env_prefix,
+    T.sh_quote(ROOT .. "/tests/pty_attach.lua"),
     T.sh_quote(sock),
     T.sh_quote(client_pid_file)
   ))
@@ -194,15 +196,16 @@ T.test("UI: <space> e opens Yazi modal floating pane and q closes in < 1.5s", fu
     local errlog = T.read_file(s.state .. "/yazi-popup.log") or ""
     T.assert_true(opened, "Yazi floating pane did not open; yazi-popup.log=" .. errlog)
 
-    -- Wait for Yazi UI to render inside the floating pane before pressing q
+    -- Wait for Yazi UI (including NOR status bar) to finish rendering before pressing q
     T.wait_until(2.0, 0.05, function()
       local _, fscreen = s.tmux("capture-pane -t " .. fpid .. " -p")
-      return fscreen:find("sample%.go") ~= nil, fscreen
+      return fscreen:find("NOR") ~= nil and fscreen:find("sample%.go") ~= nil, fscreen
     end)
     T.sleep(0.15)
 
     local t0 = T.now()
-    s.tmux("send-keys -t " .. fpid .. " q")
+    local sk_rc, sk_out = s.tmux("send-keys -t " .. fpid .. " q")
+    T.assert_eq(sk_rc, 0, "send-keys q failed: " .. tostring(sk_out))
     local closed = T.wait_until(3.0, 0.05, function()
       return not s.has_floating_pane() and s.pane_count() == 1, nil
     end)
@@ -210,10 +213,9 @@ T.test("UI: <space> e opens Yazi modal floating pane and q closes in < 1.5s", fu
 
     if not closed then
       local _, fscreen = s.tmux("capture-pane -t " .. fpid .. " -p")
-      local _, panes = s.tmux("list-panes -t kak -F '#{pane_id} float=#{pane_floating_flag} cmd=#{pane_current_command} dead=#{pane_dead}'")
-      error("Yazi floating pane did not close after pressing q;\npanes:\n" .. tostring(panes) .. "\npane:\n" .. tostring(fscreen))
+      error("Yazi floating pane did not close after pressing q; pane:\n" .. tostring(fscreen))
     end
-    T.assert_lt(elapsed, 1.5, "Yazi took too long to close (passthrough hang regression?)")
+    T.assert_lt(elapsed, 1.5, "Yazi took too long to close (elapsed=" .. string.format("%.2fs", elapsed) .. ")")
 
     errlog = T.read_file(s.state .. "/yazi-popup.log") or ""
     T.assert_eq(errlog, "", "expected empty yazi-popup.log, got: " .. errlog)
