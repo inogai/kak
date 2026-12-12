@@ -77,6 +77,11 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
     return out
   end
 
+  local function capture_ansi()
+    local _, out = tmux("capture-pane -t kak -p -e")
+    return out
+  end
+
   local function send(keys)
     local rc, out = tmux("send-keys -t kak " .. keys)
     T.assert_eq(rc, 0, "tmux send-keys failed: " .. out)
@@ -155,6 +160,7 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
     sample = sample,
     tmux = tmux,
     capture = capture,
+    capture_ansi = capture_ansi,
     send = send,
     pane_count = pane_count,
     floating_pane_id = floating_pane_id,
@@ -337,19 +343,42 @@ T.test("UI: git gutter stays visible while typing, never shifts columns, and sav
   end)
 end)
 
-T.test("UI: kak-tree-sitter highlights Go buffer with Nix-provided grammars + Helix queries", function()
+T.test("UI: kak-tree-sitter highlights Go and Lua buffers with real Moegi ANSI colors", function()
   local kts_data = os.getenv("KAK_TREE_SITTER_DATA")
   if not kts_data or kts_data == "" then return end
   with_kak_session(function(s)
-    -- Echo tree_sitter_lang and tree_sitter_hl_ranges into a marker file to verify real highlighting
-    local out_file = s.tmp .. "/kts_check.txt"
-    local ok, content = T.wait_until(4.0, 0.2, function()
-      s.send("':' 'nop %sh{ printf \"%s|%s\" \"$kak_opt_tree_sitter_lang\" \"$kak_opt_tree_sitter_hl_ranges\" > " .. out_file .. " }' Enter")
+    -- 1. Verify Go buffer (sample.go) gets tree_sitter_hl_ranges + Moegi Pink (#ed9cc2) keywords & Mint (#74ccaa) strings
+    local go_out = s.tmp .. "/kts_go.txt"
+    local go_ok, go_content = T.wait_until(4.0, 0.2, function()
+      s.send("':' 'nop %sh{ printf \"lang=%s|fifo=%s|ranges=%s\" \"$kak_opt_tree_sitter_lang\" \"$kak_opt_tree_sitter_buf_fifo_path\" \"$kak_opt_tree_sitter_hl_ranges\" > " .. go_out .. " }' Enter")
       T.sleep(0.15)
-      local c = T.read_file(out_file) or ""
-      return c:find("^go|") ~= nil and c:find("ts_") ~= nil, c
+      local c = T.read_file(go_out) or ""
+      return c:find("lang=go|") ~= nil and c:find("ts_keyword") ~= nil, c
     end)
-    T.assert_true(ok, "expected kak-tree-sitter to highlight sample.go with ts_* faces; got: " .. tostring(content))
+    local kts_err = T.read_file(s.tmp .. "/runtime/kak-tree-sitter/stderr.txt") or ""
+    T.assert_true(go_ok, "Go buffer missing ts_keyword ranges; got=" .. tostring(go_content) .. " kts_stderr=" .. kts_err)
+
+    local go_ansi = s.capture_ansi()
+    T.assert_true(go_ansi:find("38;2;237;156;194", 1, true) ~= nil, "Go ANSI capture missing Moegi Pink (#ed9cc2) keyword color")
+    T.assert_true(go_ansi:find("38;2;116;204;170", 1, true) ~= nil, "Go ANSI capture missing Moegi Mint (#74ccaa) string color")
+
+    -- 2. Open real Lua file (.kak/lua/clipboard.lua) and verify Lua keywords/strings/numbers get Moegi ANSI colors
+    local lua_file = ROOT .. "/.kak/lua/clipboard.lua"
+    s.send("':' 'edit " .. lua_file .. "' Enter")
+    local lua_out = s.tmp .. "/kts_lua.txt"
+    local lua_ok, lua_content = T.wait_until(4.0, 0.2, function()
+      s.send("':' 'nop %sh{ printf \"lang=%s|fifo=%s|ranges=%s\" \"$kak_opt_tree_sitter_lang\" \"$kak_opt_tree_sitter_buf_fifo_path\" \"$kak_opt_tree_sitter_hl_ranges\" > " .. lua_out .. " }' Enter")
+      T.sleep(0.15)
+      local c = T.read_file(lua_out) or ""
+      return c:find("lang=lua|") ~= nil and c:find("ts_keyword") ~= nil and c:find("ts_string") ~= nil, c
+    end)
+    kts_err = T.read_file(s.tmp .. "/runtime/kak-tree-sitter/stderr.txt") or ""
+    T.assert_true(lua_ok, "Lua buffer missing ts_keyword/ts_string ranges; got=" .. tostring(lua_content) .. " kts_stderr=" .. kts_err)
+
+    local lua_ansi = s.capture_ansi()
+    T.assert_true(lua_ansi:find("38;2;237;156;194", 1, true) ~= nil, "Lua ANSI capture missing Moegi Pink (#ed9cc2) keyword color")
+    T.assert_true(lua_ansi:find("38;2;116;204;170", 1, true) ~= nil, "Lua ANSI capture missing Moegi Mint (#74ccaa) string color")
+    T.assert_true(lua_ansi:find("38;2;246;193;119", 1, true) ~= nil, "Lua ANSI capture missing Moegi Gold (#f6c177) numeric color")
   end)
 end)
 
