@@ -134,6 +134,35 @@
             exec luajit "$PWD/tests/run.lua" "$@"
           '';
         };
+      mkKakWatch =
+        pkgs:
+        pkgs.writeShellApplication {
+          name = "kak-watch";
+          runtimeInputs = with pkgs; [
+            coreutils
+          ];
+          text = ''
+            set -euo pipefail
+            echo "[kak-watch] watching flake.nix & flake.lock (Ctrl-C to stop)..."
+            sig() {
+              stat -f '%m' flake.nix flake.lock 2>/dev/null || stat -c '%Y' flake.nix flake.lock 2>/dev/null
+            }
+            last="$(sig)"
+            while true; do
+              sleep 1
+              cur="$(sig)"
+              if [ "$cur" != "$last" ]; then
+                last="$cur"
+                echo "[kak-watch] $(date +%H:%M:%S) flake changed -> warming nix eval & build..."
+                if nix print-dev-env >/dev/null 2>&1 && nix build --no-link 2>&1; then
+                  echo "[kak-watch] $(date +%H:%M:%S) ready (run 'direnv reload' if PATH changed)"
+                else
+                  echo "[kak-watch] $(date +%H:%M:%S) build failed"
+                fi
+              fi
+            done
+          '';
+        };
     in
     {
       packages = forAllSystems (pkgs: {
@@ -153,6 +182,7 @@
           packages = with pkgs; [
             (mkKakTry pkgs)
             (mkKakTest pkgs)
+            (mkKakWatch pkgs)
             (mkAdeck pkgs)
             (mkArtideck pkgs)
             luajit

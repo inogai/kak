@@ -87,8 +87,10 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
     return floating_pane_id() ~= nil
   end
 
-  -- Create sample file inside tmp so tests don't depend on gitignored playground/
-  local sample = tmp .. "/sample.go"
+  -- Create sample file inside an isolated subdir so Yazi doesn't scan all of /tmp
+  local proj = tmp .. "/proj"
+  T.exec("mkdir -p " .. T.sh_quote(proj))
+  local sample = proj .. "/sample.go"
   local sf = assert(io.open(sample, "w"))
   sf:write("package main\n\nfunc main() {\n\tprintln(\"hi\")\n}\n")
   sf:close()
@@ -191,8 +193,9 @@ T.test("UI: <space> e opens Yazi modal floating pane and q closes in < 1.5s", fu
     -- Wait for Yazi UI to render inside the floating pane before pressing q
     T.wait_until(2.0, 0.05, function()
       local _, fscreen = s.tmux("capture-pane -t " .. fpid .. " -p")
-      return fscreen:find("sample%.go") ~= nil or fscreen:find("NOR") ~= nil, fscreen
+      return fscreen:find("sample%.go") ~= nil, fscreen
     end)
+    T.sleep(0.15)
 
     local t0 = T.now()
     s.tmux("send-keys -t " .. fpid .. " q")
