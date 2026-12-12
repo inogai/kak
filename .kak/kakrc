@@ -3,6 +3,7 @@ add-highlighter -override global/show-matching show-matching
 add-highlighter -override global/number-lines number-lines -relative -hlcursor -separator '  '
 source "%val{config}/rainbow.kak"
 source "%val{config}/indent.kak"
+source "%val{config}/editing.kak"
 try %{ declare-option -hidden str mode_label "NOR" }
 set-option global modelinefmt '{StatusLineMode} %opt{mode_label} {StatusLine} {rgb:dddddd,rgb:181818+b}%val{bufname}{StatusLine} {{context_info}} %opt{lsp_modeline_code_actions}%opt{lsp_modeline_progress} {StatusLineInfo}%opt{filetype}{StatusLine} {StatusLineValue}%val{cursor_line}:%val{cursor_char_column}{StatusLine}/%val{buf_line_count} '
 
@@ -251,7 +252,9 @@ define-command -override -hidden space-hint-menu %{
 {rgb:5fb5be+b}s{rgb:a0a5d6}       search        {rgb:5fb5be+b}g{rgb:a0a5d6} git
 {rgb:5fb5be+b}f{rgb:a0a5d6}       fzf pickers   {rgb:5fb5be+b}l{rgb:a0a5d6} LSP mode
 {rgb:5fb5be+b}k{rgb:a0a5d6}       LSP hover     {rgb:5fb5be+b}r{rgb:a0a5d6} LSP rename
-{rgb:5fb5be+b}d{rgb:a0a5d6}       diagnostics   {rgb:5fb5be+b}c{rgb:a0a5d6} colorschemes"
+{rgb:5fb5be+b}d{rgb:a0a5d6}       diagnostics   {rgb:5fb5be+b}c{rgb:a0a5d6} colorschemes
+{rgb:5fb5be+b}w{rgb:a0a5d6}       save buffer   {rgb:5fb5be+b}q{rgb:a0a5d6} close buffer
+{rgb:5fb5be+b}p{rgb:a0a5d6}       paste clip    {rgb:5fb5be+b}P{rgb:a0a5d6} paste before"
   on-key %{
     info
     evaluate-commands %sh{
@@ -270,6 +273,10 @@ define-command -override -hidden space-hint-menu %{
         r) echo "lsp-rename-prompt" ;;
         d) echo "lsp-diagnostics" ;;
         c) echo "pick-colorschemes" ;;
+        w) echo "write" ;;
+        q) echo "delete-buffer" ;;
+        p) echo "clipboard-paste-after" ;;
+        P) echo "clipboard-paste-before" ;;
       esac
     }
   }
@@ -297,10 +304,8 @@ map global goto d '<esc>: lsp-definition<ret>' -docstring 'definition'
 map global goto r '<esc>: lsp-references<ret>' -docstring 'references'
 map global goto y '<esc>: lsp-type-definition<ret>' -docstring 'type definition'
 
-# Inline diagnostics & native object-mode LSP navigation ([, ], {, }, <a-i>, <a-a>)
+# Inline diagnostics & native object-mode LSP navigation ({, }, <a-i>, <a-a>)
 try %{ lsp-inlay-diagnostics-enable global }
-try %{ unmap global normal ']' }
-try %{ unmap global normal '[' }
 map global object d '<a-semicolon>lsp-diagnostic-object error warning<ret>' -docstring 'LSP errors and warnings'
 map global object D '<a-semicolon>lsp-diagnostic-object error<ret>' -docstring 'LSP errors'
 map global object f '<a-semicolon>lsp-object Function Method<ret>' -docstring 'LSP function or method'

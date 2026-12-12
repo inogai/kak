@@ -243,4 +243,30 @@ T.test("UI: <space><space> opens fzf file picker and Escape closes cleanly", fun
   end)
 end)
 
+T.test("UI: editing ergonomics (gc comment, <space>w save, [ / ] bracket mode)", function()
+  with_kak_session(function(s)
+    -- gc comments line 1 ("package main" -> "// package main") and <space>w writes it
+    s.send("g c")
+    T.sleep(0.15)
+    s.send("Space")
+    T.sleep(0.1)
+    s.send("w")
+    local saved = T.wait_until(2.0, 0.05, function()
+      local content = T.read_file(s.sample) or ""
+      return content:find("^// package main") ~= nil, content
+    end)
+    T.assert_true(saved, "expected gc + <space>w to comment and save sample.go; got: " .. tostring(T.read_file(s.sample)))
+
+    -- '[' opens bracket-prev user-mode cleanly and Escape exits
+    s.send("'['")
+    local mode_ok, screen = T.wait_until(1.5, 0.05, function()
+      local sc = s.capture()
+      return sc:find("previous buffer") ~= nil or sc:find("bracket%-prev") ~= nil, sc
+    end)
+    T.assert_true(mode_ok, "expected '[' to open bracket-prev mode; screen:\n" .. tostring(screen))
+    s.send("Escape")
+    T.sleep(0.1)
+  end)
+end)
+
 return T.run("Headless UI / E2E Tests")
