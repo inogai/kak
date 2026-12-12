@@ -73,6 +73,10 @@
             set -g status off
             set -g popup-style "bg=#181818"
             set -g popup-border-style "fg=#181818,bg=#181818"
+            set -g pane-border-style "fg=#444444,bg=#181818"
+            set -g pane-active-border-style "fg=#444444,bg=#181818"
+            set -g pane-border-status top-floating
+            set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
             EOF
 
             exec tmux -S "$state_dir/tmux/tmux.sock" -f "$state_dir/tmux/tmux.conf" new-session -A -s kak -- kak "$@"

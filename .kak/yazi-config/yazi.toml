@@ -1,0 +1,6 @@
+# Yazi settings unified with fzf pickers
+
+[mgr]
+show_hidden = true
+sort_dir_first = true
+ratio = [1, 3, 4]

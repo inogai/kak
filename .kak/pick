@@ -13,19 +13,19 @@ state_dir="${XDG_STATE_HOME:-$PWD/.sandbox/xdg/state}"
 mkdir -p "$state_dir"
 
 out=$(
-  fzf --tmux 80%,70% \
+  fzf --tmux 80%,75% \
     --ansi \
     --print-query \
     --highlight-line \
     --layout=reverse \
-    --border=rounded \
+    --border=sharp \
     --border-label=" $title " \
     --border-label-pos=3 \
     --info=inline-right \
     --prompt='❯ ' \
     --pointer='▌' \
     --preview-window='right,55%,border-line' \
-    --color='bg:#181818,fg:#cccccc,bg+:#181818,fg+:#dddddd:reverse,gutter:#181818,preview-bg:#181818,border:#444444,preview-border:#444444,separator:#444444,hl:#66b395,hl+:#66b395:reverse:bold:underline,label:#9d9d9d,header:#9d9d9d,info:#777777,pointer:#ff8787,prompt:#ff8787,marker:#66b395,spinner:#ff8787' \
+    --color='bg:#181818,fg:#cccccc,bg+:#333333,fg+:#dddddd:bold,gutter:#181818,preview-bg:#181818,border:#444444,preview-border:#444444,separator:#444444,hl:#66b395,hl+:#66b395:bold:underline,label:#9d9d9d,header:#9d9d9d,info:#777777,pointer:#ff8787,prompt:#ff8787,marker:#66b395,spinner:#ff8787' \
     "$@" 2>"$state_dir/pick.err.log"
 ) || exit 0
 
