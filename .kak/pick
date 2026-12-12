@@ -37,17 +37,30 @@ printf '%s' "$query" > "$state_dir/last-picker.query"
 
 esc() { printf "%s" "$1" | sed "s/'/''/g"; }
 
+tab=$(printf '\t')
+
 case "$action" in
   edit)
-    cmd="edit '$(esc "$selected")'"
+    file=$(printf "%s" "$selected" | cut -d"$tab" -f1)
+    cmd="edit '$(esc "$file")'"
     ;;
   buffer)
-    cmd="buffer '$(esc "$selected")'"
+    buf=$(printf "%s" "$selected" | cut -d"$tab" -f1)
+    cmd="buffer '$(esc "$buf")'"
     ;;
   jump)
-    file=$(printf "%s" "$selected" | cut -d: -f1)
-    line=$(printf "%s" "$selected" | cut -d: -f2)
-    col=$(printf "%s" "$selected" | cut -d: -f3)
+    case "$selected" in
+      *"$tab"*)
+        file=$(printf "%s" "$selected" | cut -d"$tab" -f1)
+        line=$(printf "%s" "$selected" | cut -d"$tab" -f2)
+        col=$(printf "%s" "$selected" | cut -d"$tab" -f3)
+        ;;
+      *)
+        file=$(printf "%s" "$selected" | cut -d: -f1)
+        line=$(printf "%s" "$selected" | cut -d: -f2)
+        col=$(printf "%s" "$selected" | cut -d: -f3)
+        ;;
+    esac
     [ -n "$col" ] || col=1
     cmd="edit '$(esc "$file")' $line $col"
     ;;

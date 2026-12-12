@@ -1,0 +1,104 @@
+#!/usr/bin/env sh
+set -eu
+
+mode="${1:-file}"
+
+exec awk -v mode="$mode" '
+function icon_for(name,    low, ext, dot) {
+  low = tolower(name)
+  if (low == "makefile" || low == "justfile") return "\033[38;2;243;165;128m\033[0m"
+  if (low == "dockerfile" || low ~ /^dockerfile\./) return "\033[38;2;95;181;190m󰡨\033[0m"
+  if (low ~ /^\.git/) return "\033[38;2;255;135;135m\033[0m"
+  if (low == "kakrc") return "\033[38;2;116;204;170m\033[0m"
+  if (low == "go.mod" || low == "go.sum") return "\033[38;2;95;181;190m\033[0m"
+
+  ext = ""
+  if (match(low, /\.[^.\/]+$/)) {
+    ext = substr(low, RSTART + 1)
+  }
+
+  if (ext == "go") return "\033[38;2;95;181;190m\033[0m"
+  if (ext == "nix") return "\033[38;2;112;152;212m\033[0m"
+  if (ext == "kak") return "\033[38;2;116;204;170m\033[0m"
+  if (ext == "lua") return "\033[38;2;112;152;212m\033[0m"
+  if (ext == "rs") return "\033[38;2;243;165;128m\033[0m"
+  if (ext == "ts") return "\033[38;2;95;181;190m\033[0m"
+  if (ext == "tsx" || ext == "jsx") return "\033[38;2;95;181;190m\033[0m"
+  if (ext == "js" || ext == "mjs" || ext == "cjs") return "\033[38;2;246;193;119m\033[0m"
+  if (ext == "json" || ext == "jsonc" || ext == "lock") return "\033[38;2;246;193;119m\033[0m"
+  if (ext == "toml") return "\033[38;2;243;165;128m\033[0m"
+  if (ext == "yaml" || ext == "yml") return "\033[38;2;237;156;194m\033[0m"
+  if (ext == "md" || ext == "markdown" || ext == "asciidoc") return "\033[38;2;160;165;214m\033[0m"
+  if (ext == "sh" || ext == "bash" || ext == "zsh" || ext == "nu") return "\033[38;2;116;204;170m\033[0m"
+  if (ext == "py") return "\033[38;2;246;193;119m\033[0m"
+  if (ext == "c" || ext == "h" || ext == "cpp" || ext == "hpp") return "\033[38;2;112;152;212m\033[0m"
+  if (ext == "css" || ext == "scss") return "\033[38;2;237;156;194m\033[0m"
+  if (ext == "html") return "\033[38;2;243;165;128m\033[0m"
+  if (ext == "scm" || ext == "roc" || ext == "kk" || ext == "mbt") return "\033[38;2;237;156;194mλ\033[0m"
+  if (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "svg" || ext == "webp") return "\033[38;2;237;156;194m󰋩\033[0m"
+  if (ext == "conf" || ext == "ini") return "\033[38;2;153;153;153m\033[0m"
+  if (ext == "txt" || ext == "log") return "\033[38;2;153;153;153m󰈙\033[0m"
+  return "\033[38;2;153;153;153m󰈔\033[0m"
+}
+
+function split_path(path, parts,    slash) {
+  slash = 0
+  for (i = length(path); i >= 1; i--) {
+    if (substr(path, i, 1) == "/") {
+      slash = i
+      break
+    }
+  }
+  if (slash > 0) {
+    parts["dir"] = substr(path, 1, slash - 1)
+    parts["base"] = substr(path, slash + 1)
+  } else {
+    parts["dir"] = ""
+    parts["base"] = path
+  }
+}
+
+mode == "file" {
+  path = $0
+  if (path == "") next
+  split_path(path, p)
+  ic = icon_for(p["base"])
+  if (p["dir"] != "") {
+    printf "%s\t%s %s \033[38;2;119;119;119m%s\033[0m\n", path, ic, p["base"], p["dir"]
+  } else {
+    printf "%s\t%s %s\n", path, ic, p["base"]
+  }
+  next
+}
+
+mode == "grep" {
+  line = $0
+  if (line == "") next
+  c1 = index(line, ":")
+  if (c1 == 0) next
+  raw_file = substr(line, 1, c1 - 1)
+  rest = substr(line, c1 + 1)
+  c2 = index(rest, ":")
+  if (c2 == 0) next
+  raw_ln = substr(rest, 1, c2 - 1)
+  rest2 = substr(rest, c2 + 1)
+  c3 = index(rest2, ":")
+  if (c3 == 0) next
+  raw_col = substr(rest2, 1, c3 - 1)
+  text = substr(rest2, c3 + 1)
+
+  # Strip ANSI escape codes from key columns for reliable jumping & preview
+  file = raw_file; gsub(/\033\[[0-9;]*m/, "", file)
+  ln = raw_ln; gsub(/\033\[[0-9;]*m/, "", ln)
+  col = raw_col; gsub(/\033\[[0-9;]*m/, "", col)
+
+  split_path(file, p)
+  ic = icon_for(p["base"])
+  if (p["dir"] != "") {
+    printf "%s\t%s\t%s\t%s %s:\033[38;2;246;193;119m%s\033[0m \033[38;2;119;119;119m%s\033[0m  %s\n", file, ln, col, ic, p["base"], ln, p["dir"], text
+  } else {
+    printf "%s\t%s\t%s\t%s %s:\033[38;2;246;193;119m%s\033[0m  %s\n", file, ln, col, ic, p["base"], ln, text
+  }
+  next
+}
+'
