@@ -233,12 +233,13 @@ T.test("lua/git_gutter: parses add/change/delete hunks and handles [h / ]h wrap-
   T.assert_true(cmd:find("LineNumbers") == nil, "should not emit LineNumbers placeholder when line 1 has a sign")
   T.assert_match(cmd, "set%-option buffer git_gutter_hunks 1 4 11")
 
-  -- Empty diff still emits 1-column LineNumbers placeholder so gutter width never jumps
+  -- Empty diff still emits 1-column LineNumbers placeholder and unset-option (never bare set-option)
   local ef, eh = gg.parse_diff("")
   T.assert_eq(#ef, 0)
   T.assert_eq(#eh, 0)
   local empty_cmd = gg.format_kak_update(7, ef, eh)
   T.assert_match(empty_cmd, "set%-option buffer git_gutter_flags 7 '1|{LineNumbers} '")
+  T.assert_match(empty_cmd, "unset%-option buffer git_gutter_hunks")
 
   -- Moegi defines GitGutter & VSCode-aligned syntax faces
   local moegi = T.read_file(ROOT .. "/.kak/colors/moegi.kak") or ""

@@ -266,6 +266,61 @@ T.test("UI: editing ergonomics (gc comment, <space>w save, [ / ] bracket mode)",
     T.assert_true(mode_ok, "expected '[' to open bracket-prev mode; screen:\n" .. tostring(screen))
     s.send("Escape")
     T.sleep(0.1)
+
+    -- Verify zero hook errors after <space>w (BufWritePost)
+    local sc_after = s.capture()
+    T.assert_true(sc_after:find("error running hook") == nil, "unexpected hook error after save:\n" .. sc_after)
+  end)
+end)
+
+T.test("UI: git gutter stays visible while typing, never shifts columns, and saves cleanly", function()
+  with_kak_session(function(s)
+    local proj = s.tmp .. "/proj"
+    -- Initialize a real git repo in proj and commit sample.go
+    T.exec(string.format(
+      "git -C %s init -q && git -C %s config user.email test@test && git -C %s config user.name test && git -C %s add sample.go && git -C %s commit -q -m init",
+      T.sh_quote(proj), T.sh_quote(proj), T.sh_quote(proj), T.sh_quote(proj), T.sh_quote(proj)
+    ))
+    -- Trigger reload so git-gutter refreshes against committed repo
+    s.send("':' 'edit!' Enter")
+    T.sleep(0.3)
+
+    local function func_col(screen)
+      for line in screen:gmatch("[^\n]+") do
+        local pos = line:find("func main", 1, true)
+        if pos then return pos end
+      end
+      return nil
+    end
+
+    local screen_clean = s.capture()
+    local col_clean = func_col(screen_clean)
+    T.assert_true(col_clean ~= nil, "could not find 'func main' on clean screen:\n" .. screen_clean)
+
+    -- Type a letter on line 1 (unsaved) and wait for NormalIdle git gutter update
+    s.send("i '/' '/' ' ' Escape")
+    local has_gutter, screen_dirty = T.wait_until(2.5, 0.05, function()
+      local sc = s.capture()
+      return sc:find("▎", 1, true) ~= nil, sc
+    end)
+    T.assert_true(has_gutter, "expected live git gutter '▎' after typing without saving; screen:\n" .. tostring(screen_dirty))
+
+    local col_dirty = func_col(screen_dirty)
+    T.assert_eq(col_dirty, col_clean, "git gutter shifted buffer horizontally! clean_col=" .. tostring(col_clean) .. " dirty_col=" .. tostring(col_dirty))
+
+    -- Type another letter and confirm gutter does not disappear
+    s.send("i 'x' Escape")
+    T.sleep(0.4)
+    local screen_dirty2 = s.capture()
+    T.assert_true(screen_dirty2:find("▎", 1, true) ~= nil, "git gutter disappeared after typing another letter:\n" .. screen_dirty2)
+    T.assert_eq(func_col(screen_dirty2), col_clean, "git gutter shifted after second edit")
+
+    -- Save (:w) and confirm zero BufWritePost hook errors
+    s.send("':' 'w' Enter")
+    T.sleep(0.3)
+    local screen_saved = s.capture()
+    T.assert_true(screen_saved:find("error running hook") == nil, "BufWritePost hook error on :w:\n" .. screen_saved)
+    T.assert_true(screen_saved:find("▎", 1, true) ~= nil, "git gutter disappeared after :w:\n" .. screen_saved)
   end)
 end)
 

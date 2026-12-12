@@ -121,14 +121,20 @@ function M.format_kak_update(timestamp, flags, hunks)
     flag_parts[#flag_parts + 1] = kak_quote(flags[i])
   end
 
-  local hunk_parts = { "set-option buffer git_gutter_hunks" }
-  for i = 1, #hunks do
-    hunk_parts[#hunk_parts + 1] = tostring(hunks[i])
+  local hunk_cmd
+  if #hunks > 0 then
+    local hunk_parts = { "set-option buffer git_gutter_hunks" }
+    for i = 1, #hunks do
+      hunk_parts[#hunk_parts + 1] = tostring(hunks[i])
+    end
+    hunk_cmd = table.concat(hunk_parts, " ")
+  else
+    hunk_cmd = "unset-option buffer git_gutter_hunks"
   end
 
   return string.format("set-option buffer git_gutter_ts %s\n", tostring(timestamp))
     .. table.concat(flag_parts, " ") .. "\n"
-    .. table.concat(hunk_parts, " ") .. "\n"
+    .. hunk_cmd .. "\n"
 end
 
 local function split_dir_base(filepath)

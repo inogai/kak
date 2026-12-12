@@ -1,9 +1,10 @@
 # Live Git Gutter (left-margin indicators) and [h / ]h hunk navigation
 # Diffs live unsaved buffer content against Git index and locks gutter width to 1 column.
 
-try %{ declare-option -hidden line-specs git_gutter_flags 0 '1|{LineNumbers} ' }
+try %{ declare-option -hidden line-specs git_gutter_flags }
 try %{ declare-option -hidden int-list git_gutter_hunks }
 try %{ declare-option -hidden int git_gutter_ts -1 }
+set-option global git_gutter_flags 0 '1|{LineNumbers} '
 
 add-highlighter -override global/git-gutter flag-lines LineNumbers git_gutter_flags
 

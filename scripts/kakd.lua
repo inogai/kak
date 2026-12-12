@@ -132,9 +132,9 @@ local function handle_req()
   local out_tmp = res_file .. ".out"
   local t0 = now()
   local shell_cmd = string.format(
-    "cd %s && ( %s ) > %s 2>&1",
+    "cd %s && timeout --kill-after=5 45 sh -c %s > %s 2>&1",
     sh_quote(root),
-    cmd,
+    sh_quote(cmd),
     sh_quote(out_tmp)
   )
   local status = os.execute(shell_cmd)
