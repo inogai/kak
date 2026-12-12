@@ -42,7 +42,7 @@ tab=$(printf '\t')
 case "$action" in
   edit)
     file=$(printf "%s" "$selected" | cut -d"$tab" -f1)
-    cmd="edit '$(esc "$file")'"
+    cmd="edit -existing '$(esc "$file")'"
     ;;
   buffer)
     buf=$(printf "%s" "$selected" | cut -d"$tab" -f1)

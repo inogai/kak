@@ -1,13 +1,24 @@
 # Rainbow delimiters for (), [], {} using Moegi accent faces
 
 declare-option -hidden range-specs rainbow_ranges
+declare-option -hidden int rainbow_ts -1
 add-highlighter -override global/rainbow ranges rainbow_ranges
 
 define-command -override -hidden rainbow-update %{
+  evaluate-commands %sh{
+    [ "$kak_opt_rainbow_ts" = "$kak_timestamp" ] && exit 0
+    echo "rainbow-update-run"
+  }
+}
+
+define-command -override -hidden rainbow-update-run %{
   evaluate-commands -draft %{
     execute-keys '%'
     evaluate-commands %sh{
-      [ "${#kak_selection}" -gt 200000 ] && exit 0
+      [ "${#kak_selection}" -gt 200000 ] && {
+        printf 'set-option buffer rainbow_ts %s\n' "$kak_timestamp"
+        exit 0
+      }
       printf '%s' "$kak_selection" | LC_ALL=C awk -v ts="$kak_timestamp" '
         BEGIN {
           depth = 0
@@ -57,6 +68,7 @@ define-command -override -hidden rainbow-update %{
           }
         }
         END {
+          printf "set-option buffer rainbow_ts %s\n", ts
           printf "set-option buffer rainbow_ranges %s%s\n", ts, out
         }
       '
@@ -65,7 +77,6 @@ define-command -override -hidden rainbow-update %{
 }
 
 remove-hooks global rainbow
-hook -group rainbow global WinDisplay .* %{ rainbow-update }
 hook -group rainbow global BufReload .* %{ rainbow-update }
 hook -group rainbow global NormalIdle .* %{ rainbow-update }
 hook -group rainbow global InsertIdle .* %{ rainbow-update }

@@ -105,10 +105,15 @@ hook -group kakrc-reload global FocusIn .* %{
     stamp="${XDG_STATE_HOME:-$PWD/.sandbox/xdg/state}/kakrc.reload.stamp"
     if [ ! -e "$stamp" ]; then
       touch "$stamp"
-    elif [ -n "$(find "$kak_config" -maxdepth 2 -type f -newer "$stamp" 2>/dev/null)" ]; then
-      touch "$stamp"
-      echo reload
+      exit 0
     fi
+    for f in "$kak_config"/kakrc "$kak_config"/*.kak "$kak_config"/colors/*.kak; do
+      if [ -f "$f" ] && [ "$f" -nt "$stamp" ]; then
+        touch "$stamp"
+        echo reload
+        exit 0
+      fi
+    done
   }
 }
 

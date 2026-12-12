@@ -3,18 +3,30 @@
 add-highlighter -override global/show-whitespaces show-whitespaces -tab "▏" -tabpad " " -spc " " -lf " " -nbsp "⍽"
 
 declare-option -hidden range-specs indent_guides
+declare-option -hidden int indent_ts -1
 add-highlighter -override global/indent-guides replace-ranges indent_guides
 
 define-command -override -hidden indent-update %{
+  evaluate-commands %sh{
+    [ "$kak_opt_indent_ts" = "$kak_timestamp" ] && exit 0
+    echo "indent-update-run"
+  }
+}
+
+define-command -override -hidden indent-update-run %{
   evaluate-commands -draft %{
     execute-keys '%'
     evaluate-commands %sh{
       iw="${kak_opt_indentwidth:-4}"
       if [ "$iw" -le 0 ] 2>/dev/null; then
+        printf 'set-option buffer indent_ts %s\n' "$kak_timestamp"
         printf 'set-option buffer indent_guides %s\n' "$kak_timestamp"
         exit 0
       fi
-      [ "${#kak_selection}" -gt 200000 ] && exit 0
+      [ "${#kak_selection}" -gt 200000 ] && {
+        printf 'set-option buffer indent_ts %s\n' "$kak_timestamp"
+        exit 0
+      }
       printf '%s' "$kak_selection" | LC_ALL=C awk -v ts="$kak_timestamp" -v cfg_iw="$iw" '
         BEGIN { min_sp = 0 }
         {
@@ -35,6 +47,7 @@ define-command -override -hidden indent-update %{
               out = out " " ln "." col "+1|{Whitespace}▏"
             }
           }
+          printf "set-option buffer indent_ts %s\n", ts
           printf "set-option buffer indent_guides %s%s\n", ts, out
         }
       '
@@ -43,7 +56,6 @@ define-command -override -hidden indent-update %{
 }
 
 remove-hooks global indent-guides
-hook -group indent-guides global WinDisplay .* %{ indent-update }
 hook -group indent-guides global BufReload .* %{ indent-update }
 hook -group indent-guides global NormalIdle .* %{ indent-update }
 hook -group indent-guides global InsertIdle .* %{ indent-update }

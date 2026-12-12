@@ -30,7 +30,11 @@ tmux display-popup -E -d "$PWD" -w 85% -h 80% -b rounded -T " Yazi " \
 
 esc() { printf "%s" "$1" | sed "s/'/''/g"; }
 
+cmds=""
 while IFS= read -r file || [ -n "$file" ]; do
   [ -n "$file" ] || continue
-  printf "evaluate-commands -client '%s' %%{ edit '%s' }\n" "$(esc "$client")" "$(esc "$file")" | kak -p "$session"
+  cmds="${cmds}edit -existing '$(esc "$file")'; "
 done < "$tmp"
+
+[ -n "$cmds" ] || exit 0
+printf "evaluate-commands -client '%s' %%{ %s}\n" "$(esc "$client")" "$cmds" | kak -p "$session"
