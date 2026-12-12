@@ -66,21 +66,23 @@ local req_file = state_dir .. "/kakd.req"
 local res_file = state_dir .. "/kakd.res"
 local status_file = state_dir .. "/kakd.status"
 
-local is_osx = (ffi.os == "OSX")
+-- Detect GNU stat (-c '%Y') vs BSD stat (-f '%m') once at startup;
+-- pkgs.coreutils puts GNU stat first in PATH even on macOS.
+local use_gnu_stat = (capture_cmd("stat -c '%Y' " .. sh_quote(self_script)):gsub("%s+$", ""):match("^%d+$") ~= nil)
 
-local function stat_sig(files_cmd)
-  if is_osx then
-    return capture_cmd(files_cmd .. " | xargs -r stat -f '%m %N' 2>/dev/null || " .. files_cmd .. " | while IFS= read -r f; do stat -f '%m %N' \"$f\"; done")
+local function file_mtime(path)
+  if use_gnu_stat then
+    return capture_cmd("stat -c '%Y' " .. sh_quote(path)):gsub("%s+$", "")
   else
-    return capture_cmd(files_cmd .. " | while IFS= read -r f; do stat -c '%Y %n' \"$f\"; done")
+    return capture_cmd("stat -f '%m' " .. sh_quote(path)):gsub("%s+$", "")
   end
 end
 
-local function file_mtime(path)
-  if is_osx then
-    return capture_cmd("stat -f '%m' " .. sh_quote(path)):gsub("%s+$", "")
+local function stat_sig(files_cmd)
+  if use_gnu_stat then
+    return capture_cmd(files_cmd .. " | while IFS= read -r f; do stat -c '%Y %n' \"$f\"; done")
   else
-    return capture_cmd("stat -c '%Y' " .. sh_quote(path)):gsub("%s+$", "")
+    return capture_cmd(files_cmd .. " | while IFS= read -r f; do stat -f '%m %N' \"$f\"; done")
   end
 end
 
@@ -89,7 +91,7 @@ local function flake_sig()
 end
 
 local function code_sig()
-  return stat_sig("find " .. sh_quote(root .. "/.kak") .. " " .. sh_quote(root .. "/tests") .. " -type f 2>/dev/null | sort")
+  return stat_sig("find " .. sh_quote(root .. "/.kak") .. " " .. sh_quote(root .. "/tests") .. " -path '*/.kak-sandbox' -prune -o -type f -print 2>/dev/null | sort")
 end
 
 local function log(msg)
@@ -163,7 +165,7 @@ end
 
 local function hot_restart()
   log("scripts/kakd.lua changed -> hot-restarting...")
-  local argv = ffi.new("const char*[3]", { "luajit", self_script, nil })
+  local argv = ffi.new("const char*[4]", { "luajit", self_script, "--no-initial-test", nil })
   ffi.C.execvp("luajit", ffi.cast("char* const*", argv))
   log("execvp failed, exiting")
   os.exit(1)
