@@ -6,6 +6,7 @@ add-highlighter -override global/rainbow ranges rainbow_ranges
 
 define-command -override -hidden rainbow-update %{
   evaluate-commands %sh{
+    case "$kak_bufname" in \*.*\*) exit 0 ;; esac
     [ "$kak_opt_rainbow_ts" = "$kak_timestamp" ] && exit 0
     echo "rainbow-update-run"
   }
@@ -13,11 +14,7 @@ define-command -override -hidden rainbow-update %{
 
 define-command -override -hidden rainbow-update-run %{
   evaluate-commands -draft %{
-    execute-keys '%'
-    evaluate-commands %sh{
-      : "${kak_selection:-}"
-      exec luajit "$kak_config/lua/rainbow.lua" --env "$kak_timestamp"
-    }
+    execute-keys '%<a-|>luajit "$kak_config/lua/rainbow.lua" --kak "$kak_session" "$kak_bufname" "$kak_timestamp"<ret>'
   }
 }
 

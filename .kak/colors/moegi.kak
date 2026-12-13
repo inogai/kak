@@ -72,6 +72,9 @@ set-face global InlayDiagnosticsWarning rgb:e7d38f,rgb:2a2820
 set-face global InlayDiagnosticsInfo rgb:7098d4,rgb:20242a
 set-face global InlayDiagnosticsHint rgb:5fb5be,rgb:202828
 set-face global InlayHint rgb:818181,rgb:2e2e2e
+set-face global InlayCodeLens rgb:777777,rgb:202020
+set-face global SnippetsNextPlaceholders rgb:181818,rgb:74ccaa+b
+set-face global SnippetsOtherPlaceholders rgb:dddddd,rgb:333333
 set-face global StatusLine rgb:999999,rgb:181818
 set-face global StatusLineMode rgb:181818,rgb:f3a580+b
 set-face global StatusLineInfo rgb:5fb5be,rgb:181818

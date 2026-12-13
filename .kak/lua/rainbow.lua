@@ -1,6 +1,6 @@
 -- Rainbow delimiters for (), [], {} using Moegi accent faces.
 -- Module API: M.compute(text) -> { "line.col+1|Face", ... }
--- CLI: luajit .kak/lua/rainbow.lua [--env] <timestamp>
+-- CLI: luajit .kak/lua/rainbow.lua [--env | --kak <session> <bufname>] <timestamp>
 
 local M = {}
 
@@ -8,6 +8,14 @@ local string_byte = string.byte
 local table_concat = table.concat
 
 local FACES = { [0] = "Rainbow0", "Rainbow1", "Rainbow2", "Rainbow3" }
+
+local function escape_kak(s)
+  return (tostring(s):gsub("'", "''"))
+end
+
+local function sh_quote(s)
+  return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
 
 function M.compute(text)
   local ranges = {}
@@ -86,7 +94,7 @@ end
 
 function M.format_kak(ts, text)
   if #text > 200000 then
-    return "set-option buffer rainbow_ts " .. ts .. "\n"
+    return "set-option buffer rainbow_ts " .. ts .. "\nset-option buffer rainbow_ranges " .. ts .. "\n"
   end
   local ranges = M.compute(text)
   if #ranges == 0 then
@@ -96,10 +104,21 @@ function M.format_kak(ts, text)
 end
 
 if not pcall(debug.getlocal, 4, 1) then
-  local use_env = (arg[1] == "--env")
-  local ts = use_env and (arg[2] or "0") or (arg[1] or "0")
-  local text = use_env and (os.getenv("kak_selection") or "") or (io.stdin:read("*a") or "")
-  io.stdout:write(M.format_kak(ts, text))
+  if arg[1] == "--kak" then
+    local session, bufname, ts = arg[2], arg[3], arg[4] or "0"
+    local text = io.stdin:read("*a") or ""
+    local payload = M.format_kak(ts, text)
+    local p = io.popen("kak -p " .. sh_quote(session), "w")
+    if p then
+      p:write(string.format("evaluate-commands -buffer '%s' '%s'\n", escape_kak(bufname), escape_kak(payload)))
+      p:close()
+    end
+  else
+    local use_env = (arg[1] == "--env")
+    local ts = use_env and (arg[2] or "0") or (arg[1] or "0")
+    local text = use_env and (os.getenv("kak_selection") or "") or (io.stdin:read("*a") or "")
+    io.stdout:write(M.format_kak(ts, text))
+  end
 end
 
 return M

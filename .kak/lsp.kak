@@ -1,24 +1,26 @@
 # kakoune-lsp integration (multi-language, binary-guarded so missing servers never error)
 
 try %{
-  declare-option -hidden bool lsp_loaded true
+  define-command -hidden lsp-loaded-guard %{ nop }
 
-  eval %sh{ kak-lsp }
-  lsp-enable
-  set-option global lsp_diagnostic_line_error_sign '●'
-  set-option global lsp_diagnostic_line_warning_sign '▲'
-  set-option global lsp_diagnostic_line_info_sign '◆'
-  set-option global lsp_diagnostic_line_hint_sign '▪'
-
-  hook global BufCreate .*\.lock$ %{
-    set-option buffer filetype json
+  evaluate-commands %sh{
+    command -v kak-lsp >/dev/null 2>&1 || exit 0
+    kak-lsp
+    cat <<'EOF'
+remove-hooks global lsp-filetype-.*
+lsp-enable
+set-option global lsp_diagnostic_line_error_sign '●'
+set-option global lsp_diagnostic_line_warning_sign '▲'
+set-option global lsp_diagnostic_line_info_sign '◆'
+set-option global lsp_diagnostic_line_hint_sign '▪'
+set-option global lsp_hover_anchor true
+try %{ lsp-inlay-diagnostics-enable global }
+hook global BufCreate .*flake\.lock$ %{
+  set-option buffer filetype json
+}
+EOF
   }
 }
-
-# Anchor LSP hover popup to cursor (like Neovim/Helix) instead of corner
-set-option global lsp_hover_anchor true
-set-option global lsp_hover_max_lines 20
-try %{ lsp-inlay-diagnostics-enable global }
 
 remove-hooks global lsp-servers
 hook -group lsp-servers global BufSetOption filetype=go %{
@@ -55,6 +57,8 @@ hook -group lsp-servers global BufSetOption filetype=lua %{
 set-option buffer lsp_servers %{
   [lua-language-server]
   root_globs = [".luarc.json", ".luarc.jsonc", ".git"]
+  settings_section = "Lua"
+  single_instance = false
   [lua-language-server.settings.Lua]
   runtime.version = "LuaJIT"
   telemetry.enable = false
@@ -120,7 +124,7 @@ set-option buffer lsp_servers %{
   root_globs = ["compile_commands.json", "clice.toml", ".git"]
 }
 EOF
-    elif command -v clangd >/dev/null 2>&1; then
+    elif command -v clangd >/dev/null 2>&1 && clangd --version >/dev/null 2>&1; then
       cat <<'EOF'
 set-option buffer lsp_servers %{
   [clangd]

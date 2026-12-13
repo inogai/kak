@@ -13,6 +13,12 @@ function M.sh_quote(s)
   return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
+local function default_state_dir()
+  local xdg = os.getenv("XDG_STATE_HOME")
+  if xdg and xdg ~= "" then return xdg end
+  return (os.getenv("HOME") or ".") .. "/.local/state/kak"
+end
+
 function M.build_edit_cmds(files)
   local parts = {}
   for i = 1, #files do
@@ -23,6 +29,10 @@ function M.build_edit_cmds(files)
   end
   if #parts == 0 then return nil end
   return table.concat(parts)
+end
+
+function M.format_client_eval(client, cmd)
+  return string.format("evaluate-commands -client '%s' '%s'\n", M.escape_kak(client), M.escape_kak(cmd))
 end
 
 local function path_exists(p)
@@ -43,19 +53,19 @@ local function run_cli(args)
   local session, client, target = args[1], args[2], args[3] or "."
   if not (session and client) then os.exit(2) end
 
-  local state_dir = os.getenv("XDG_STATE_HOME")
-  if not state_dir or state_dir == "" then
-    state_dir = (os.getenv("PWD") or ".") .. "/.sandbox/xdg/state"
-  end
+  local state_dir = default_state_dir()
   os.execute("mkdir -p " .. M.sh_quote(state_dir))
   local errlog = state_dir .. "/yazi-popup.log"
 
+  local tmux_env = os.getenv("TMUX")
+  if not tmux_env or tmux_env == "" then
+    send_kak(session, M.format_client_eval(client, "echo -markup '{Error}yazi popup requires tmux'"))
+    os.exit(0)
+  end
+
   local has_yazi = os.execute("command -v yazi >/dev/null 2>&1")
   if has_yazi ~= 0 and has_yazi ~= true then
-    send_kak(session, string.format(
-      "evaluate-commands -client '%s' %%{ echo -markup '{Error}yazi not found in PATH' }\n",
-      M.escape_kak(client)
-    ))
+    send_kak(session, M.format_client_eval(client, "echo -markup '{Error}yazi not found in PATH'"))
     os.exit(0)
   end
 
@@ -70,13 +80,6 @@ local function run_cli(args)
   local kak_dir = script_dir:gsub("/lua$", "")
   local yazi_cfg = kak_dir .. "/yazi-config"
   local pwd = os.getenv("PWD") or "."
-
-  -- Ensure live tmux session has unified Moegi Dark floating-pane styling & passthrough
-  os.execute("tmux set -g allow-passthrough all 2>/dev/null || true")
-  os.execute("tmux set -g pane-border-style 'fg=#444444,bg=#181818' 2>/dev/null || true")
-  os.execute("tmux set -g pane-active-border-style 'fg=#444444,bg=#181818' 2>/dev/null || true")
-  os.execute("tmux set -g pane-border-status top-floating 2>/dev/null || true")
-  os.execute("tmux set -g pane-border-format ' #[fg=#9d9d9d]#{pane_title}#[default] ' 2>/dev/null || true")
 
   local cmd = string.format(
     "tmux new-pane -O -W -c %s -x 80%% -y 75%% -X 10%% -Y 12%% -B single -T Yazi env YAZI_CONFIG_HOME=%s yazi --chooser-file=%s %s 2>%s || true",
@@ -100,11 +103,7 @@ local function run_cli(args)
 
   local edit_cmds = M.build_edit_cmds(files)
   if edit_cmds then
-    send_kak(session, string.format(
-      "evaluate-commands -client '%s' %%{ %s}\n",
-      M.escape_kak(client),
-      edit_cmds
-    ))
+    send_kak(session, M.format_client_eval(client, edit_cmds))
   end
 end
 

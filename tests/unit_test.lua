@@ -76,14 +76,14 @@ end)
 T.test("kakrc: reload guard, lsp.kak, and treesitter.kak load before moegi", function()
   local data = T.read_file(ROOT .. "/.kak/kakrc")
   T.assert_true(data ~= nil, "missing .kak/kakrc")
-  local loaded_pos = data:find("declare%-option %-hidden bool kakrc_loaded true")
+  local loaded_pos = data:find("define%-command %-hidden kakrc%-loaded%-guard")
   local reload_pos = data:find("define%-command reload")
   local lsp_pos = data:find('source "%%val{config}/lsp%.kak"')
   local ts_pos = data:find('source "%%val{config}/treesitter%.kak"')
   local colorscheme_pos = data:find("colorscheme moegi")
   T.assert_true(loaded_pos and reload_pos and lsp_pos and ts_pos and colorscheme_pos, "missing expected kakrc anchors")
   T.assert_true(reload_pos > loaded_pos and reload_pos < colorscheme_pos,
-    "define-command reload must stay inside the one-time kakrc_loaded block to avoid UAF crash")
+    "define-command reload must stay inside the one-time kakrc-loaded-guard block")
   T.assert_true(lsp_pos < colorscheme_pos and ts_pos < colorscheme_pos,
     "lsp.kak and treesitter.kak must be sourced before colorscheme moegi")
 end)
@@ -96,6 +96,7 @@ T.test("yazi-config: Moegi theme.toml and yazi.toml exist with expected sections
   T.assert_match(theme, "%[app%]")
   T.assert_match(theme, "#181818")
   T.assert_match(theme, "%[mgr%]")
+  T.assert_match(theme, "syntect_theme")
   T.assert_match(theme, "%[mode%]")
   T.assert_match(cfg, "show_hidden%s*=%s*true")
 end)
@@ -103,17 +104,22 @@ end)
 -- Direct in-process unit tests for LuaJIT modules
 package.path = ROOT .. "/.kak/lua/?.lua;" .. package.path
 
-T.test("lua/pick_fmt: handles ANSI-colored rg lines, empty input, and special filenames", function()
+T.test("lua/pick_fmt: handles ANSI-colored rg lines, SGR-39 resets, empty input, and special filenames", function()
   local pf = require("pick_fmt")
   T.assert_eq(pf.format_file(""), nil)
   T.assert_eq(pf.format_grep("malformed-no-colons"), nil)
 
-  local ansi_grep = "\27[35msrc/app.go\27[0m:\27[32m42\27[0m:7:fmt.Println()"
+  local file_out = pf.format_file("src/app.go")
+  T.assert_true(file_out:find("\27[0m", 1, true) == nil, "pick_fmt file must use SGR-39 (not \\27[0m) so fzf bg+ stays intact")
+  T.assert_true(file_out:find("\27[39m", 1, true) ~= nil, "pick_fmt file should emit SGR-39 foreground reset")
+
+  local ansi_grep = "\27[35msrc/app.go\27[0m:\27[32m42\27[0m:7:\27[31mfmt\27[0m.Println()"
   local out = pf.format_grep(ansi_grep)
   local f, l, c = out:match("^([^\t]+)\t([^\t]+)\t([^\t]+)\t")
   T.assert_eq(f, "src/app.go")
   T.assert_eq(l, "42")
   T.assert_eq(c, "7")
+  T.assert_true(out:find("\27[0m", 1, true) == nil, "pick_fmt grep must normalize rg \\27[0m to SGR-39")
 
   T.assert_match(pf.icon_for("Makefile"), "")
   T.assert_match(pf.icon_for("Dockerfile.prod"), "󰡨")
@@ -169,6 +175,8 @@ T.test("lua/pick: builds Kakoune commands safely across all actions and edge cas
   T.assert_eq(pick.build_cmd("git-show", "\27[33mabc1234\27[0m feat: msg"), "git-show-commit 'abc1234'")
   T.assert_eq(pick.build_cmd("git-checkout", "* remotes/origin/main  abc123"), "git-checkout-branch 'main'")
   T.assert_eq(pick.build_cmd("paste-reg", "a: hello"), "execute-keys '\"ap'")
+  T.assert_eq(pick.build_cmd("paste-reg", ":\techo hi"), "execute-keys '\":p'")
+  T.assert_eq(pick.format_client_eval("client0", "edit 'a}b.go'"), "evaluate-commands -client 'client0' 'edit ''a}b.go'''\n")
 end)
 
 T.test("lua/yazi: escapes filenames and builds multi-file edit commands", function()
@@ -270,7 +278,8 @@ T.test("lua/clipboard: base64, OSC52 tmux passthrough, and SSH/macOS/WSL/Linux p
   T.assert_eq(cb.select_copy_backend({ SSH_TTY = "/dev/pts/0" }, cmds({ pbcopy = true })), "osc52")
   -- Local macOS prefers pbcopy
   T.assert_eq(cb.select_copy_backend({}, cmds({ pbcopy = true })), "pbcopy")
-  -- WSL prefers clip.exe and win32yank/powershell for paste
+  -- WSL prefers win32yank.exe (UTF-8 safe) over clip.exe for copy, and win32yank/powershell for paste
+  T.assert_eq(cb.select_copy_backend({ WSL_DISTRO_NAME = "Ubuntu" }, cmds({ ["win32yank.exe"] = true, ["clip.exe"] = true })), "win32yank.exe")
   T.assert_eq(cb.select_copy_backend({ WSL_DISTRO_NAME = "Ubuntu" }, cmds({ ["clip.exe"] = true })), "clip.exe")
   T.assert_eq(cb.select_paste_backend({ WSL_DISTRO_NAME = "Ubuntu" }, cmds({ ["powershell.exe"] = true })), "powershell.exe")
   T.assert_eq(cb.select_paste_backend({ WSL_DISTRO_NAME = "Ubuntu" }, cmds({ ["win32yank.exe"] = true, ["powershell.exe"] = true })), "win32yank.exe")

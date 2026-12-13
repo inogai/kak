@@ -1,7 +1,7 @@
 # Core daily-driver editing ergonomics:
 # - autoreload yes (seamless with external tools & coding agents)
-# - system clipboard sync (pbcopy/pbpaste on macOS, wl-copy/xclip fallback)
-# - gc / gC commenting, Tab/S-Tab completion cycling, per-language indent
+# - system clipboard sync (pbcopy/pbpaste on macOS, win32yank/wl-copy/xclip, OSC52 over SSH)
+# - gc / gC commenting, Tab/S-Tab completion cycling, per-language indent + soft-tabs
 # - lightweight auto-pairs, [ / ] navigation (buffers, diagnostics, git hunks)
 
 set-option global autoreload yes
@@ -16,7 +16,7 @@ hook -group lang-indent global WinSetOption filetype=(nix|lua|yaml|json|html|css
   set-option buffer indentwidth 2
   set-option buffer tabstop 2
 }
-hook -group lang-indent global WinSetOption filetype=(rust|python|c|cpp) %{
+hook -group lang-indent global WinSetOption filetype=(rust|python|c|cpp|roc) %{
   set-option buffer indentwidth 4
   set-option buffer tabstop 4
 }
@@ -34,21 +34,32 @@ hook -group soft-tabs global WinSetOption indentwidth=0 %{
 }
 
 # System clipboard sync on yank/delete/change + explicit clipboard paste
-# (SSH: OSC52 w/ tmux passthrough; local: pbcopy/clip.exe/wl-copy/xclip, OSC52 fallback)
+# (SSH: OSC52 w/ tmux passthrough; local: pbcopy/win32yank/wl-copy/xclip, OSC52 fallback)
 remove-hooks global sys-clipboard
 hook -group sys-clipboard global NormalKey y|d|c %{
   nop %sh{
-    : "${kak_main_reg_dquote:-}" "${kak_client_env_TTY:-}"
+    : "${kak_main_reg_dquote:-}" \
+      "${kak_client_env_TTY:-}" \
+      "${kak_client_env_TMUX:-}" \
+      "${kak_client_env_TMUX_PANE:-}" \
+      "${kak_client_env_SSH_TTY:-}" \
+      "${kak_client_env_SSH_CONNECTION:-}" \
+      "${kak_client_env_SSH_CLIENT:-}" \
+      "${kak_client_env_WAYLAND_DISPLAY:-}" \
+      "${kak_client_env_DISPLAY:-}" \
+      "${kak_client_env_WSL_DISTRO_NAME:-}" \
+      "${kak_client_env_WSL_INTEROP:-}"
     (luajit "$kak_config/lua/clipboard.lua" copy) >/dev/null 2>&1 </dev/null &
   }
 }
 
+# In Kakoune: <a-!> appends after selection, ! inserts before selection
 define-command -override clipboard-paste-after -docstring 'Paste after cursor from system clipboard' %{
-  execute-keys '!luajit "$kak_config/lua/clipboard.lua" paste<ret>'
+  execute-keys '<a-!>luajit "$kak_config/lua/clipboard.lua" paste<ret>'
 }
 
 define-command -override clipboard-paste-before -docstring 'Paste before cursor from system clipboard' %{
-  execute-keys '<a-!>luajit "$kak_config/lua/clipboard.lua" paste<ret>'
+  execute-keys '!luajit "$kak_config/lua/clipboard.lua" paste<ret>'
 }
 
 # Tab / Shift-Tab cycles completion candidates in Insert mode
@@ -65,12 +76,12 @@ hook -group tab-complete global InsertCompletionShow .* %{
   }
 }
 
-# Lightweight auto-pairs (zero-spawn pure Kakoune; only before whitespace/closer/EOL)
+# Lightweight auto-pairs (zero-spawn pure Kakoune; cursor is already on char after inserted opener)
 remove-hooks global auto-pairs
-hook -group auto-pairs global InsertChar '\(' %@ try %! execute-keys -draft 'l<a-k>[\s\)\]\}\n]<ret>'; execute-keys ')<left>' ! @
-hook -group auto-pairs global InsertChar '\[' %@ try %! execute-keys -draft 'l<a-k>[\s\)\]\}\n]<ret>'; execute-keys ']<left>' ! @
-hook -group auto-pairs global InsertChar '\{' %@ try %! execute-keys -draft 'l<a-k>[\s\)\]\}\n]<ret>'; execute-keys '}<left>' ! @
-hook -group auto-pairs global InsertChar '"'  %@ try %! execute-keys -draft 'l<a-k>[\s\)\]\}\n]<ret>'; execute-keys '"<left>' ! @
+hook -group auto-pairs global InsertChar '\(' %@ try %! execute-keys -draft '<a-k>[\s\)\]\}\n]<ret>'; execute-keys ')<left>' ! @
+hook -group auto-pairs global InsertChar '\[' %@ try %! execute-keys -draft '<a-k>[\s\)\]\}\n]<ret>'; execute-keys ']<left>' ! @
+hook -group auto-pairs global InsertChar '\{' %@ try %! execute-keys -draft '<a-k>[\s\)\]\}\n]<ret>'; execute-keys '}<left>' ! @
+hook -group auto-pairs global InsertChar '"'  %@ try %! execute-keys -draft '<a-k>[\s\)\]\}\n]<ret>'; execute-keys -draft 'hh<a-K>[\w"\\]<ret>'; execute-keys '"<left>' ! @
 
 # Commenting (gc / gC in goto mode, matching Neovim/Helix muscle memory)
 map global goto c '<esc>: comment-line<ret>' -docstring 'comment line'

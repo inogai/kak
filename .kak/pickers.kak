@@ -12,40 +12,35 @@ hook -group pick-recent-track global BufOpenFile .* %{
 define-command -override -hidden -params 1 git-show-commit %{
   evaluate-commands %sh{
     hash="$1"
+    case "$hash" in
+      ''|*[!0-9a-fA-F]*)
+        printf "echo -markup '{Error}Invalid commit hash'\n"
+        exit 0
+        ;;
+    esac
     printf "edit -scratch *git-show*\n"
     printf "set-option buffer filetype diff\n"
-    printf "execute-keys '%%|git show --stat --patch %s<ret>gg'\n" "$hash"
+    printf "execute-keys '%%|git show --stat --patch -- %s<ret>gg'\n" "$hash"
   }
 }
 
 define-command -override -hidden -params 1 git-checkout-branch %{
   evaluate-commands %sh{
     branch="$1"
-    if out=$(git checkout "$branch" 2>&1); then
-      printf "echo -markup '{Information}Checked out %s'\n" "$branch"
+    lbrace=$(printf '\173')
+    if out=$(git checkout -- "$branch" 2>&1 || git checkout "$branch" 2>&1); then
+      safe=$(printf '%s' "$branch" | sed "s/'/''/g; s/${lbrace}/\\\\${lbrace}/g")
+      printf "echo -markup '{Information}Checked out %s'\n" "$safe"
     else
-      err=$(printf '%s' "$out" | tr '\n' ' ' | sed "s/'/''/g")
+      err=$(printf '%s' "$out" | tr '\n' ' ' | sed "s/'/''/g; s/${lbrace}/\\\\${lbrace}/g")
       printf "echo -markup '{Error}%s'\n" "$err"
     fi
   }
 }
 
-# Core runner: pick <title> <input-cmd> <action> [fzf-args...]
-define-command -override -params 3.. pick %{
-  nop %sh{
-    title="$1"
-    input_cmd="$2"
-    action="$3"
-    shift 3
-    (
-      eval "$input_cmd" | "$kak_config/pick" "$kak_session" "$kak_client" "$title" "$action" "$@"
-    ) >/dev/null 2>&1 </dev/null &
-  }
-}
-
 define-command -override -hidden -params 1 pick-record-last %{
   nop %sh{
-    state_dir="${XDG_STATE_HOME:-$PWD/.sandbox/xdg/state}"
+    state_dir="${XDG_STATE_HOME:-$HOME/.local/state/kak}"
     mkdir -p "$state_dir"
     printf '%s' "$1" > "$state_dir/last-picker.cmd"
   }
@@ -53,7 +48,7 @@ define-command -override -hidden -params 1 pick-record-last %{
 
 define-command -override pick-resume %{
   evaluate-commands %sh{
-    state_dir="${XDG_STATE_HOME:-$PWD/.sandbox/xdg/state}"
+    state_dir="${XDG_STATE_HOME:-$HOME/.local/state/kak}"
     cmd=$(cat "$state_dir/last-picker.cmd" 2>/dev/null || true)
     query=$(cat "$state_dir/last-picker.query" 2>/dev/null || true)
     if [ -n "$cmd" ]; then
@@ -65,20 +60,20 @@ define-command -override pick-resume %{
   }
 }
 
-# 1. Files (hidden on by default, .git always excluded; C-h no-hidden, C-i no-ignore)
+# 1. Files (hidden on by default, .git always excluded; A-h no-hidden, A-i no-ignore)
 define-command -override -params ..1 pick-files %{
   pick-record-last pick-files
   nop %sh{
     query="${1:-}"
-    fmt="$kak_config/pick-fmt"
+    export KAK_PICK_FMT="$kak_config/pick-fmt"
     (
-      fd --type f --hidden --exclude .git --strip-cwd-prefix | "$fmt" file | \
-        "$kak_config/pick" "$kak_session" "$kak_client" "Files (C-h no-hidden, C-i no-ignore)" "edit" \
+      fd --type f --hidden --exclude .git --strip-cwd-prefix | "$KAK_PICK_FMT" file | \
+        "$kak_config/pick" "$kak_session" "$kak_client" "Files (A-h no-hidden, A-i no-ignore)" "edit" \
           --query "$query" \
           --delimiter='\t' --with-nth=2.. \
-          --bind "ctrl-h:reload(fd --type f --exclude .git --strip-cwd-prefix | '$fmt' file)" \
-          --bind "ctrl-i:reload(fd --type f --hidden --no-ignore --exclude .git --strip-cwd-prefix | '$fmt' file)" \
-          --preview "bat --color=always --style=numbers --line-range=:200 {1}"
+          --bind 'alt-h:reload(fd --type f --exclude .git --strip-cwd-prefix | "$KAK_PICK_FMT" file)' \
+          --bind 'alt-i:reload(fd --type f --hidden --no-ignore --exclude .git --strip-cwd-prefix | "$KAK_PICK_FMT" file)' \
+          --preview 'bat --color=always --style=numbers --line-range=:200 -- {1}'
     ) >/dev/null 2>&1 </dev/null &
   }
 }
@@ -94,7 +89,7 @@ define-command -override -params ..1 pick-buffers %{
       printf '%s\n' "$@" | "$fmt" file | "$kak_config/pick" "$kak_session" "$kak_client" "Buffers" "buffer" \
         --query "$query" \
         --delimiter='\t' --with-nth=2.. \
-        --preview "bat --color=always --style=numbers --line-range=:200 {1} 2>/dev/null || echo 'scratch buffer'"
+        --preview 'bat --color=always --style=numbers --line-range=:200 -- {1} 2>/dev/null || echo "scratch buffer"'
     ) >/dev/null 2>&1 </dev/null &
   }
 }
@@ -105,35 +100,35 @@ define-command -override -params ..1 pick-recent %{
   nop %sh{
     query="${1:-}"
     fmt="$kak_config/pick-fmt"
-    state_dir="${XDG_STATE_HOME:-$PWD/.sandbox/xdg/state}"
+    state_dir="${XDG_STATE_HOME:-$HOME/.local/state/kak}"
     hist="$state_dir/recent-files"
     (
       [ -f "$hist" ] && cat "$hist" | "$fmt" file | "$kak_config/pick" "$kak_session" "$kak_client" "Recent Files" "edit" \
         --query "$query" \
         --delimiter='\t' --with-nth=2.. \
-        --preview "bat --color=always --style=numbers --line-range=:200 {1}"
+        --preview 'bat --color=always --style=numbers --line-range=:200 -- {1}'
     ) >/dev/null 2>&1 </dev/null &
   }
 }
 
-# 4. Live Grep (hidden on by default, .git always excluded; C-h no-hidden, C-i no-ignore)
+# 4. Live Grep (hidden on by default, .git always excluded; A-h no-hidden, A-i no-ignore)
 define-command -override -params ..1 pick-grep %{
   pick-record-last pick-grep
   nop %sh{
     query="${1:-}"
-    fmt="$kak_config/pick-fmt"
+    export KAK_PICK_FMT="$kak_config/pick-fmt"
     rg_base="rg --column --line-number --no-heading --color=always --smart-case --glob '!.git'"
     (
-      eval "$rg_base --hidden -- \"\${query:-.}\"" 2>/dev/null | "$fmt" grep | \
-        "$kak_config/pick" "$kak_session" "$kak_client" "Live Grep (C-h no-hidden, C-i no-ignore)" "jump" \
+      { [ -n "$query" ] && eval "$rg_base --hidden -- \"\$query\"" 2>/dev/null | "$KAK_PICK_FMT" grep || true; } | \
+        "$kak_config/pick" "$kak_session" "$kak_client" "Live Grep (A-h no-hidden, A-i no-ignore)" "jump" \
           --disabled \
           --query "$query" \
           --delimiter='\t' --with-nth=4.. \
-          --bind "change:reload:$rg_base --hidden -- {q} 2>/dev/null | '$fmt' grep || true" \
-          --bind "ctrl-h:reload:$rg_base -- {q} 2>/dev/null | '$fmt' grep || true" \
-          --bind "ctrl-i:reload:$rg_base --hidden --no-ignore -- {q} 2>/dev/null | '$fmt' grep || true" \
-          --preview "bat --color=always --style=numbers --highlight-line {2} {1}" \
-          --preview-window="right,55%,border-line,+{2}/2"
+          --bind "change:reload:$rg_base --hidden -- {q} 2>/dev/null | \"\$KAK_PICK_FMT\" grep || true" \
+          --bind "alt-h:reload:$rg_base -- {q} 2>/dev/null | \"\$KAK_PICK_FMT\" grep || true" \
+          --bind "alt-i:reload:$rg_base --hidden --no-ignore -- {q} 2>/dev/null | \"\$KAK_PICK_FMT\" grep || true" \
+          --preview 'bat --color=always --style=numbers --highlight-line {2} -- {1}' \
+          --preview-window='right,55%,border-line,+{2}/2'
     ) >/dev/null 2>&1 </dev/null &
   }
 }
@@ -148,14 +143,14 @@ define-command -override -params ..1 pick-grep-curbuf %{
   pick-record-last pick-grep-curbuf
   nop %sh{
     query="${1:-}"
-    f="$kak_buffile"
-    [ -f "$f" ] || exit 0
+    export KAK_PICK_FILE="$kak_buffile"
+    [ -f "$KAK_PICK_FILE" ] || exit 0
     (
-      rg --line-number --no-heading --color=always "" "$f" | "$kak_config/pick" "$kak_session" "$kak_client" "Buffer Lines" "jump-line" \
+      rg --line-number --no-heading --color=always -- "" "$KAK_PICK_FILE" | "$kak_config/pick" "$kak_session" "$kak_client" "Buffer Lines" "jump-line" \
         --query "$query" \
         --delimiter=: \
-        --preview "bat --color=always --style=numbers --highlight-line {1} '$f'" \
-        --preview-window="right,55%,border-line,+{1}/2"
+        --preview 'bat --color=always --style=numbers --highlight-line {1} -- "$KAK_PICK_FILE"' \
+        --preview-window='right,55%,border-line,+{1}/2'
     ) >/dev/null 2>&1 </dev/null &
   }
 }
@@ -174,22 +169,23 @@ define-command -override -params ..1 pick-command-history %{
   }
 }
 
-# 8. Registers
+# 8. Registers (tab-delimited so ':' register parses cleanly)
 define-command -override -params ..1 pick-registers %{
   pick-record-last pick-registers
   nop %sh{
     query="${1:-}"
     (
       {
-        [ -n "${kak_reg_dquote:-}" ] && printf '": %s\n' "$(printf '%s' "$kak_reg_dquote" | tr '\n' ' ' | cut -c1-120)"
-        [ -n "${kak_reg_slash:-}" ] && printf '/: %s\n' "$(printf '%s' "$kak_reg_slash" | tr '\n' ' ' | cut -c1-120)"
-        [ -n "${kak_reg_colon:-}" ] && printf ':: %s\n' "$(printf '%s' "$kak_reg_colon" | tr '\n' ' ' | cut -c1-120)"
-        [ -n "${kak_reg_percent:-}" ] && printf '%%: %s\n' "$kak_reg_percent"
-        [ -n "${kak_reg_a:-}" ] && printf 'a: %s\n' "$(printf '%s' "$kak_reg_a" | tr '\n' ' ' | cut -c1-120)"
-        [ -n "${kak_reg_b:-}" ] && printf 'b: %s\n' "$(printf '%s' "$kak_reg_b" | tr '\n' ' ' | cut -c1-120)"
-        [ -n "${kak_reg_c:-}" ] && printf 'c: %s\n' "$(printf '%s' "$kak_reg_c" | tr '\n' ' ' | cut -c1-120)"
+        [ -n "${kak_reg_dquote:-}" ] && printf '"\t%s\n' "$(printf '%s' "$kak_reg_dquote" | tr '\n' ' ' | cut -c1-120)"
+        [ -n "${kak_reg_slash:-}" ] && printf '/\t%s\n' "$(printf '%s' "$kak_reg_slash" | tr '\n' ' ' | cut -c1-120)"
+        [ -n "${kak_reg_colon:-}" ] && printf ':\t%s\n' "$(printf '%s' "$kak_reg_colon" | tr '\n' ' ' | cut -c1-120)"
+        [ -n "${kak_reg_percent:-}" ] && printf '%%\t%s\n' "$kak_reg_percent"
+        [ -n "${kak_reg_a:-}" ] && printf 'a\t%s\n' "$(printf '%s' "$kak_reg_a" | tr '\n' ' ' | cut -c1-120)"
+        [ -n "${kak_reg_b:-}" ] && printf 'b\t%s\n' "$(printf '%s' "$kak_reg_b" | tr '\n' ' ' | cut -c1-120)"
+        [ -n "${kak_reg_c:-}" ] && printf 'c\t%s\n' "$(printf '%s' "$kak_reg_c" | tr '\n' ' ' | cut -c1-120)"
       } | "$kak_config/pick" "$kak_session" "$kak_client" "Registers (Enter to paste)" "paste-reg" \
         --query "$query" \
+        --delimiter='\t' \
         --no-preview
     ) >/dev/null 2>&1 </dev/null &
   }
@@ -200,12 +196,12 @@ define-command -override -params ..1 pick-help %{
   pick-record-last pick-help
   nop %sh{
     query="${1:-}"
-    rt="$kak_runtime/doc/pages"
+    export KAK_PICK_RT="$kak_runtime/doc/pages"
     (
-      find "$rt" -maxdepth 1 -name '*.asciidoc' -exec basename {} .asciidoc \; 2>/dev/null | sort | \
+      find "$KAK_PICK_RT" -maxdepth 1 -name '*.asciidoc' -exec basename {} .asciidoc \; 2>/dev/null | sort | \
         "$kak_config/pick" "$kak_session" "$kak_client" "Kakoune Help" "doc" \
         --query "$query" \
-        --preview "bat --color=always --style=plain --language=asciidoc '$rt/{}.asciidoc'"
+        --preview 'bat --color=always --style=plain --language=asciidoc -- "$KAK_PICK_RT/"{}.asciidoc'
     ) >/dev/null 2>&1 </dev/null &
   }
 }
@@ -215,15 +211,15 @@ define-command -override -params ..1 pick-colorschemes %{
   pick-record-last pick-colorschemes
   nop %sh{
     query="${1:-}"
-    cfg="$kak_config/colors"
-    rt="$kak_runtime/colors"
+    export KAK_PICK_CFG="$kak_config/colors"
+    export KAK_PICK_RT="$kak_runtime/colors"
     (
       {
-        find "$cfg" -maxdepth 1 -name '*.kak' -exec basename {} .kak \; 2>/dev/null
-        find "$rt" -maxdepth 1 -name '*.kak' -exec basename {} .kak \; 2>/dev/null
+        find "$KAK_PICK_CFG" -maxdepth 1 -name '*.kak' -exec basename {} .kak \; 2>/dev/null
+        find "$KAK_PICK_RT" -maxdepth 1 -name '*.kak' -exec basename {} .kak \; 2>/dev/null
       } | sort -u | "$kak_config/pick" "$kak_session" "$kak_client" "Colorschemes" "colorscheme" \
         --query "$query" \
-        --preview "bat --color=always --style=plain '$cfg/{}.kak' 2>/dev/null || bat --color=always --style=plain '$rt/{}.kak'"
+        --preview 'bat --color=always --style=plain -- "$KAK_PICK_CFG/"{}.kak 2>/dev/null || bat --color=always --style=plain -- "$KAK_PICK_RT/"{}.kak'
     ) >/dev/null 2>&1 </dev/null &
   }
 }
@@ -234,10 +230,10 @@ define-command -override -params ..1 pick-git-status %{
   nop %sh{
     query="${1:-}"
     (
-      git -c color.status=always status --short 2>/dev/null | \
+      git -c core.quotePath=false -c color.status=always status --short 2>/dev/null | \
         "$kak_config/pick" "$kak_session" "$kak_client" "Git Status" "git-status" \
         --query "$query" \
-        --preview 'f=$(echo {} | sed "s/^...//; s/.* -> //"); git diff --color=always -- "$f" | grep -q . && git diff --color=always -- "$f" || bat --color=always --style=numbers --line-range=:200 "$f"'
+        --preview 'f=$(printf "%s" {} | sed "s/^...//; s/.* -> //"); git diff --no-ext-diff --color=always -- "$f" | grep -q . && git diff --no-ext-diff --color=always -- "$f" || bat --color=always --style=numbers --line-range=:200 -- "$f"'
     ) >/dev/null 2>&1 </dev/null &
   }
 }
@@ -249,11 +245,11 @@ define-command -override -params ..1 pick-git-files %{
     query="${1:-}"
     fmt="$kak_config/pick-fmt"
     (
-      git ls-files 2>/dev/null | "$fmt" file | \
+      git -c core.quotePath=false ls-files 2>/dev/null | "$fmt" file | \
         "$kak_config/pick" "$kak_session" "$kak_client" "Git Files" "edit" \
           --query "$query" \
           --delimiter='\t' --with-nth=2.. \
-          --preview "bat --color=always --style=numbers --line-range=:200 {1}"
+          --preview 'bat --color=always --style=numbers --line-range=:200 -- {1}'
     ) >/dev/null 2>&1 </dev/null &
   }
 }
@@ -267,7 +263,7 @@ define-command -override -params ..1 pick-git-branches %{
       git branch -a --color=always 2>/dev/null | \
         "$kak_config/pick" "$kak_session" "$kak_client" "Git Branches" "git-checkout" \
         --query "$query" \
-        --preview 'b=$(echo {} | sed "s/^[* ]*//" | awk "{print \$1}"); git log --oneline --graph --color=always -n 30 "$b"'
+        --preview 'b=$(printf "%s" {} | sed "s/^[*+ ]*//" | awk "{print \$1}"); git log --oneline --graph --color=always -n 30 -- "$b"'
     ) >/dev/null 2>&1 </dev/null &
   }
 }
@@ -277,12 +273,12 @@ define-command -override -params ..1 pick-git-bcommits %{
   pick-record-last pick-git-bcommits
   nop %sh{
     query="${1:-}"
-    f="$kak_buffile"
+    export KAK_PICK_FILE="$kak_buffile"
     (
-      git log --oneline --color=always -- "$f" 2>/dev/null | \
+      git log --oneline --color=always -- "$KAK_PICK_FILE" 2>/dev/null | \
         "$kak_config/pick" "$kak_session" "$kak_client" "Git Buffer Commits" "git-show" \
         --query "$query" \
-        --preview "git show --color=always {1} -- '$f'"
+        --preview 'git show --no-ext-diff --color=always {1} -- "$KAK_PICK_FILE"'
     ) >/dev/null 2>&1 </dev/null &
   }
 }
@@ -296,7 +292,7 @@ define-command -override -params ..1 pick-git-commits %{
       git log --oneline --color=always -n 300 2>/dev/null | \
         "$kak_config/pick" "$kak_session" "$kak_client" "Git Commits" "git-show" \
         --query "$query" \
-        --preview "git show --stat --patch --color=always {1}"
+        --preview 'git show --no-ext-diff --stat --patch --color=always {1}'
     ) >/dev/null 2>&1 </dev/null &
   }
 }
@@ -308,7 +304,7 @@ define-command -override -params ..1 pick-git-hunks %{
     query="${1:-}"
     fmt="$kak_config/pick-fmt"
     (
-      git diff -U0 --no-color 2>/dev/null | awk '
+      git -c core.quotePath=false diff --no-ext-diff -U0 --no-color 2>/dev/null | awk '
         /^\+\+\+ b\// { file = substr($0, 7); next }
         /^@@ / {
           if (match($0, /\+[0-9]+/)) {
@@ -320,8 +316,8 @@ define-command -override -params ..1 pick-git-hunks %{
       ' | "$fmt" grep | "$kak_config/pick" "$kak_session" "$kak_client" "Git Hunks" "jump" \
         --query "$query" \
         --delimiter="$(printf '\t')" --with-nth=4.. \
-        --preview "bat --color=always --style=numbers --highlight-line {2} {1}" \
-        --preview-window="right,55%,border-line,+{2}/2"
+        --preview 'bat --color=always --style=numbers --highlight-line {2} -- {1}' \
+        --preview-window='right,55%,border-line,+{2}/2'
     ) >/dev/null 2>&1 </dev/null &
   }
 }

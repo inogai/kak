@@ -1,6 +1,7 @@
 #!/usr/bin/env luajit
 -- Stateless Git Gutter diff parser & hunk navigator for Kakoune
 -- Can be required() for unit tests or invoked directly via CLI:
+--   luajit git_gutter.lua update-kak <session> <bufname> <ts> <filepath> (reads stdin, pipes to kak -p)
 --   luajit git_gutter.lua update-env <timestamp> <filepath>   (diffs live $kak_selection vs Git index)
 --   luajit git_gutter.lua update <timestamp> <filepath>       (diffs disk file vs Git index)
 --   luajit git_gutter.lua next <cur_line> [hunk_lines...]
@@ -12,13 +13,18 @@ local SIGN_ADD = "{GitGutterAdd}▎"
 local SIGN_CHG = "{GitGutterChange}▎"
 local SIGN_DEL = "{GitGutterDelete}▁"
 local SIGN_PAD = "{LineNumbers} "
+local MAX_BUF_BYTES = 200000
 
 local function sh_quote(s)
   return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
+local function escape_kak(s)
+  return (tostring(s):gsub("'", "''"))
+end
+
 local function kak_quote(s)
-  return "'" .. tostring(s):gsub("'", "''") .. "'"
+  return "'" .. escape_kak(s) .. "'"
 end
 
 --- Parse `git diff -U0` output into Kakoune line-specs flags and sorted hunk start lines.
@@ -146,11 +152,11 @@ end
 
 local function run_git_diff_disk(filepath)
   if not filepath or filepath == "" then return "" end
-  local dir = split_dir_base(filepath)
+  local dir, base = split_dir_base(filepath)
   local cmd = string.format(
     "git -C %s diff -U0 --no-color --no-ext-diff -- %s 2>/dev/null",
     sh_quote(dir),
-    sh_quote(filepath)
+    sh_quote(base)
   )
   local p = io.popen(cmd, "r")
   if not p then return "" end
@@ -162,6 +168,7 @@ end
 --- Diff live unsaved buffer content against Git index (:./basename) using temp files.
 local function run_git_diff_live(filepath, buf_content)
   if not filepath or filepath == "" then return "" end
+  if #(buf_content or "") > MAX_BUF_BYTES then return "" end
   local dir, base = split_dir_base(filepath)
   local tmpdir = os.getenv("TMPDIR") or "/tmp"
   tmpdir = tmpdir:gsub("/+$", "")
@@ -175,7 +182,7 @@ local function run_git_diff_live(filepath, buf_content)
     sh_quote(":./" .. base),
     sh_quote(idx_tmp)
   ))
-  if ok_idx ~= 0 then
+  if ok_idx ~= 0 and ok_idx ~= true then
     os.remove(idx_tmp)
     return ""
   end
@@ -208,7 +215,18 @@ end
 if arg and arg[0] and arg[0]:match("git_gutter%.lua$") then
   math.randomseed(os.time() + math.floor(os.clock() * 1e6))
   local mode = arg[1]
-  if mode == "update-env" then
+  if mode == "update-kak" then
+    local session, bufname, ts, filepath = arg[2], arg[3], arg[4] or "0", arg[5] or ""
+    local buf = io.stdin:read("*a") or ""
+    local diff = run_git_diff_live(filepath, buf)
+    local flags, hunks = M.parse_diff(diff)
+    local payload = M.format_kak_update(ts, flags, hunks)
+    local p = io.popen("kak -p " .. sh_quote(session), "w")
+    if p then
+      p:write(string.format("evaluate-commands -buffer '%s' '%s'\n", escape_kak(bufname), escape_kak(payload)))
+      p:close()
+    end
+  elseif mode == "update-env" then
     local ts = arg[2] or "0"
     local filepath = arg[3] or ""
     local buf = os.getenv("kak_selection") or ""

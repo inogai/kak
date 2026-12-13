@@ -3,7 +3,16 @@
 -- Module API: M.update_list(existing, path, limit) -> new_list
 -- CLI: luajit .kak/lua/mru.lua <file-path>
 
+local ffi = require("ffi")
+pcall(ffi.cdef, "int getpid(void);")
+
 local M = {}
+
+local function default_state_dir()
+  local xdg = os.getenv("XDG_STATE_HOME")
+  if xdg and xdg ~= "" then return xdg end
+  return (os.getenv("HOME") or ".") .. "/.local/state/kak"
+end
 
 function M.update_list(existing, path, limit)
   limit = limit or 200
@@ -26,10 +35,7 @@ local function run_cli(path)
   if not f_check then os.exit(0) end
   f_check:close()
 
-  local state_dir = os.getenv("XDG_STATE_HOME")
-  if not state_dir or state_dir == "" then
-    state_dir = (os.getenv("PWD") or ".") .. "/.sandbox/xdg/state"
-  end
+  local state_dir = default_state_dir()
   os.execute("mkdir -p '" .. state_dir:gsub("'", "'\\''") .. "'")
 
   local hist = state_dir .. "/recent-files"
@@ -42,13 +48,21 @@ local function run_cli(path)
     hf:close()
   end
 
+  local pid = 0
+  local ok_pid, res_pid = pcall(function() return ffi.C.getpid() end)
+  if ok_pid and res_pid then pid = tonumber(res_pid) or 0 end
+  math.randomseed(os.time() + pid * 997 + math.floor(os.clock() * 1e6))
+
   local updated = M.update_list(existing, path, 200)
-  local tmp = hist .. ".tmp." .. tostring(os.time())
+  local tmp = string.format("%s.tmp.%d.%d", hist, pid, math.random(100000, 999999))
   local wf = io.open(tmp, "w")
   if wf then
     wf:write(table.concat(updated, "\n"), "\n")
     wf:close()
-    os.rename(tmp, hist)
+    local ok = os.rename(tmp, hist)
+    if not ok then
+      os.remove(tmp)
+    end
   end
 end
 

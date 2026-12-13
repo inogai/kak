@@ -6,6 +6,8 @@ source "%val{config}/indent.kak"
 source "%val{config}/editing.kak"
 source "%val{config}/git-gutter.kak"
 try %{ declare-option -hidden str mode_label "NOR" }
+try %{ declare-option -hidden str lsp_modeline_code_actions "" }
+try %{ declare-option -hidden str lsp_modeline_progress "" }
 set-option global modelinefmt '{StatusLineMode} %opt{mode_label} {StatusLine} {rgb:dddddd,rgb:181818+b}%val{bufname}{StatusLine} {{context_info}} %opt{lsp_modeline_code_actions}%opt{lsp_modeline_progress} {StatusLineInfo}%opt{filetype}{StatusLine} {StatusLineValue}%val{cursor_line}:%val{cursor_char_column}{StatusLine}/%val{buf_line_count} '
 
 remove-hooks global mode-status
@@ -24,7 +26,7 @@ hook -group mode-status global ModeChange .*:prompt %{
 
 # One-time plugin & mode initialization (safe for hot-reload)
 try %{
-  declare-option -hidden bool kakrc_loaded true
+  define-command -hidden kakrc-loaded-guard %{ nop }
   declare-user-mode fzf
 
   # Defined once so re-sourcing kakrc inside reload never mutates reload mid-execution
@@ -62,8 +64,6 @@ hook -group roc-detect global BufCreate .*\.roc$ %{
 hook -group roc-detect global WinSetOption filetype=roc %{
   set-option buffer comment_line '#'
   set-option buffer formatcmd 'roc fmt --stdin'
-  set-option buffer indentwidth 4
-  set-option buffer tabstop 4
 }
 
 # Yazi popup file manager
@@ -79,12 +79,14 @@ define-command -override yazi-open-cwd %{
 }
 
 remove-hooks global kakrc-reload
-hook -group kakrc-reload global BufWritePost .*/\.kak/.*\.kak %{
+hook -group kakrc-reload global BufWritePost .*/\.kak/(kakrc|.*\.kak)$ %{
   reload
 }
 hook -group kakrc-reload global FocusIn .* %{
   evaluate-commands %sh{
-    stamp="${XDG_STATE_HOME:-$PWD/.sandbox/xdg/state}/kakrc.reload.stamp"
+    state_dir="${XDG_STATE_HOME:-$HOME/.local/state/kak}"
+    mkdir -p "$state_dir"
+    stamp="$state_dir/kakrc.reload.stamp"
     if [ ! -e "$stamp" ]; then
       touch "$stamp"
       exit 0
@@ -285,10 +287,6 @@ map global goto d '<esc>: lsp-definition<ret>' -docstring 'definition'
 map global goto r '<esc>: lsp-references<ret>' -docstring 'references'
 map global goto y '<esc>: lsp-type-definition<ret>' -docstring 'type definition'
 
-# Inline diagnostics & native object-mode LSP navigation ({, }, <a-i>, <a-a>)
-try %{ lsp-inlay-diagnostics-enable global }
+# Native object-mode LSP diagnostic navigation ({, }, <a-i>, <a-a>); KTS owns f/t/a/T
 map global object d '<a-semicolon>lsp-diagnostic-object error warning<ret>' -docstring 'LSP errors and warnings'
 map global object D '<a-semicolon>lsp-diagnostic-object error<ret>' -docstring 'LSP errors'
-map global object f '<a-semicolon>lsp-object Function Method<ret>' -docstring 'LSP function or method'
-map global object t '<a-semicolon>lsp-object Class Interface Module Namespace Struct<ret>' -docstring 'LSP class or module'
-map global object a '<a-semicolon>lsp-object<ret>' -docstring 'LSP any symbol'

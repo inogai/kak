@@ -17,6 +17,12 @@ local function strip_ansi(s)
   return (s:gsub("\27%[[0-9;]*m", ""))
 end
 
+local function default_state_dir()
+  local xdg = os.getenv("XDG_STATE_HOME")
+  if xdg and xdg ~= "" then return xdg end
+  return (os.getenv("HOME") or ".") .. "/.local/state/kak"
+end
+
 function M.parse_fzf_output(out)
   if not out or out == "" then return "", "" end
   local nl1 = out:find("\n", 1, true)
@@ -48,8 +54,8 @@ function M.build_cmd(action, selected)
       file, line, col = selected:match("^([^:]*):([^:]*):([^:]*)")
     end
     if not file or file == "" then return nil end
-    line = (line and line ~= "") and line or "1"
-    col = (col and col ~= "") and col or "1"
+    line = (line and line:match("^%d+$")) and line or "1"
+    col = (col and col:match("^%d+$")) and col or "1"
     return "edit '" .. esc(file) .. "' " .. line .. " " .. col
   elseif action == "jump-line" then
     local raw = selected:match("^([^:]+)") or selected
@@ -63,11 +69,11 @@ function M.build_cmd(action, selected)
     if renamed then file = renamed end
     return "edit '" .. esc(file) .. "'"
   elseif action == "git-show" then
-    local hash = strip_ansi(selected):match("^%s*(%S+)")
+    local hash = strip_ansi(selected):match("^%s*(%x+)")
     if not hash then return nil end
     return "git-show-commit '" .. esc(hash) .. "'"
   elseif action == "git-checkout" then
-    local clean = strip_ansi(selected):gsub("^[*%s]+", ""):gsub("^remotes/origin/", "")
+    local clean = strip_ansi(selected):gsub("^[*+%s]+", ""):gsub("^remotes/origin/", "")
     local branch = clean:match("^(%S+)")
     if not branch then return nil end
     return "git-checkout-branch '" .. esc(branch) .. "'"
@@ -78,12 +84,17 @@ function M.build_cmd(action, selected)
   elseif action == "cmd" then
     return selected
   elseif action == "paste-reg" then
-    local reg = selected:match("^([^:]+)")
-    if not reg or reg == "" then return nil end
-    return "execute-keys '\"" .. reg .. "p'"
+    local reg = selected:match("^([^\t]+)\t") or selected:match("^([^:]+):")
+    if not reg or #reg ~= 1 then return nil end
+    if reg == "<" then reg = "<lt>" end
+    return "execute-keys '\"" .. esc(reg) .. "p'"
   else
     return action .. " '" .. esc(selected) .. "'"
   end
+end
+
+function M.format_client_eval(client, cmd)
+  return string.format("evaluate-commands -client '%s' '%s'\n", M.escape_kak(client), M.escape_kak(cmd))
 end
 
 local FZF_COLORS = "bg:#181818,fg:#cccccc,bg+:#333333,fg+:#dddddd:bold,gutter:#181818,preview-bg:#181818,border:#444444,preview-border:#444444,separator:#444444,hl:#66b395,hl+:#66b395:bold:underline,label:#9d9d9d,header:#9d9d9d,info:#777777,pointer:#ff8787,prompt:#ff8787,marker:#66b395,spinner:#ff8787"
@@ -94,10 +105,7 @@ local function run_cli(args)
     os.exit(2)
   end
 
-  local state_dir = os.getenv("XDG_STATE_HOME")
-  if not state_dir or state_dir == "" then
-    state_dir = (os.getenv("PWD") or ".") .. "/.sandbox/xdg/state"
-  end
+  local state_dir = default_state_dir()
   os.execute("mkdir -p " .. M.sh_quote(state_dir))
 
   local fzf_args = {
@@ -122,11 +130,17 @@ local function run_cli(args)
   end
   fzf_args[#fzf_args + 1] = "2>" .. M.sh_quote(state_dir .. "/pick.err.log")
 
-  local p = io.popen(table.concat(fzf_args, " "), "r")
+  -- LuaJIT io.popen():close() always returns true, so capture fzf's real exit status via sentinel
+  local sentinel = "__KAK_PICK_RC__:"
+  local shell_cmd = table.concat(fzf_args, " ") .. "; printf '\\n" .. sentinel .. "%d' $?"
+  local p = io.popen(shell_cmd, "r")
   if not p then os.exit(0) end
-  local out = p:read("*a") or ""
-  local ok = p:close()
-  if not ok or out == "" then os.exit(0) end
+  local raw = p:read("*a") or ""
+  p:close()
+
+  local out, rc_str = raw:match("^(.*)\n__KAK_PICK_RC__:(%d+)$")
+  local rc = tonumber(rc_str) or 1
+  if rc ~= 0 or not out or out == "" then os.exit(0) end
 
   local query, selected = M.parse_fzf_output(out)
   local qf = io.open(state_dir .. "/last-picker.query", "w")
@@ -140,7 +154,7 @@ local function run_cli(args)
 
   local kak_pipe = io.popen("kak -p " .. M.sh_quote(session), "w")
   if kak_pipe then
-    kak_pipe:write(string.format("evaluate-commands -client '%s' %%{ %s }\n", M.escape_kak(client), cmd))
+    kak_pipe:write(M.format_client_eval(client, cmd))
     kak_pipe:close()
   end
 end

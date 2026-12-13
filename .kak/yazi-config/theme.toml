@@ -5,6 +5,7 @@ overall = { bg = "#181818" }
 
 [mgr]
 cwd = { fg = "#5fb5be", bold = true }
+syntect_theme = "../bat/themes/moegi.tmTheme"
 
 find_keyword  = { fg = "#66b395", bold = true, underline = true }
 find_position = { fg = "#f6c177", bg = "reset", bold = true }

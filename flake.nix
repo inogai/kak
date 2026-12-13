@@ -10,6 +10,7 @@
     let
       systems = [
         "x86_64-linux"
+        "aarch64-linux"
         "aarch64-darwin"
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
@@ -56,6 +57,14 @@ path = "%s"
             fi
           }
 
+          emit_alias() {
+            kts_name="$1"
+            so_path="$2"
+            q_path="$3"
+            [ -e "$so_path" ] && [ -d "$q_path" ] || return 0
+            emit_lang "$kts_name" "$so_path" "$q_path"
+          }
+
           for so in ${helixRuntime}/grammars/*.so; do
             lang="$(basename "$so" .so)"
             emit_lang "$lang" "$so" "${helixRuntime}/queries/$lang"
@@ -65,11 +74,14 @@ path = "%s"
           ln -s "${treeSitterRoc}/parser" "$out/roc.so"
           emit_lang roc "$out/roc.so" "${treeSitterRocSrc}/queries-generated/helix/queries"
 
-          # Map naming differences between KTS default-config and Helix runtime
-          [ -e "${helixRuntime}/grammars/c-sharp.so" ] && emit_lang csharp "${helixRuntime}/grammars/c-sharp.so" "${helixRuntime}/queries/c-sharp"
-          [ -e "${helixRuntime}/grammars/gitcommit.so" ] && emit_lang git-commit "${helixRuntime}/grammars/gitcommit.so" "${helixRuntime}/queries/git-commit"
-          [ -e "${helixRuntime}/grammars/ocaml_interface.so" ] && emit_lang ocaml-interface "${helixRuntime}/grammars/ocaml_interface.so" "${helixRuntime}/queries/ocaml-interface"
-          [ -e "${helixRuntime}/grammars/markdown_inline.so" ] && emit_lang markdown.inline "${helixRuntime}/grammars/markdown_inline.so" "${helixRuntime}/queries/markdown.inline"
+          # Map naming differences between KTS/Kakoune filetypes and Helix grammar/query names
+          emit_alias csharp "${helixRuntime}/grammars/c-sharp.so" "${helixRuntime}/queries/c-sharp"
+          emit_alias git-commit "${helixRuntime}/grammars/gitcommit.so" "${helixRuntime}/queries/git-commit"
+          emit_alias ocaml-interface "${helixRuntime}/grammars/ocaml_interface.so" "${helixRuntime}/queries/ocaml-interface"
+          emit_alias markdown.inline "${helixRuntime}/grammars/markdown_inline.so" "${helixRuntime}/queries/markdown.inline"
+          emit_alias makefile "${helixRuntime}/grammars/make.so" "${helixRuntime}/queries/make"
+          emit_alias justfile "${helixRuntime}/grammars/just.so" "${helixRuntime}/queries/just"
+          emit_alias protobuf "${helixRuntime}/grammars/proto.so" "${helixRuntime}/queries/proto"
         '';
 
       mkBatCache =
@@ -79,6 +91,9 @@ path = "%s"
           cp ${./.kak/bat/themes/moegi.tmTheme} "$TMPDIR/bat-cfg/themes/moegi.tmTheme"
           bat cache --build --source "$TMPDIR/bat-cfg" --target "$out"
         '';
+
+      ktsPkg = pkgs: pkgs.kak-tree-sitter-unwrapped or pkgs.kak-tree-sitter;
+      yaziPkg = pkgs: pkgs.yazi-unwrapped or pkgs.yazi;
 
       mkKakTry =
         pkgs:
@@ -91,15 +106,20 @@ path = "%s"
           name = "kak-try";
           runtimeInputs = with pkgs; [
             coreutils
+            findutils
+            gawk
+            gnugrep
+            gnused
+            gitMinimal
             kakoune
             kakoune-lsp
-            kak-tree-sitter
+            (ktsPkg pkgs)
             tmux
             fzf
             fd
             ripgrep
             bat
-            yazi
+            (yaziPkg pkgs)
             luajit
             go
             gopls
@@ -108,8 +128,6 @@ path = "%s"
           ];
 
           text = ''
-            set -euo pipefail
-
             if [ -d "$PWD/.kak" ]; then
               state_dir="$PWD/.sandbox"
               kak_cfg="$PWD/.kak"
@@ -118,33 +136,16 @@ path = "%s"
               kak_cfg="${defaultKakConfig}"
             fi
 
-            mkdir -p \
-              "$state_dir/home" \
-              "$state_dir/xdg/config/kak-tree-sitter" \
-              "$state_dir/home/Library/Application Support/kak-tree-sitter" \
-              "$state_dir/xdg/data" \
-              "$state_dir/xdg/state" \
-              "$state_dir/xdg/cache" \
-              "$state_dir/runtime" \
-              "$state_dir/tmux"
-            chmod 700 "$state_dir/home" "$state_dir/runtime" "$state_dir/tmux"
+            mkdir -p "$state_dir/xdg/state" "$state_dir/tmux"
+            chmod 700 "$state_dir/tmux"
 
-            # Wire Nix-generated KTS config.toml (source.local -> all Helix grammars + queries)
-            ln -sfn "${ktsData}/config.toml" "$state_dir/xdg/config/kak-tree-sitter/config.toml"
-            ln -sfn "${ktsData}/config.toml" "$state_dir/home/Library/Application Support/kak-tree-sitter/config.toml"
-
-            export HOME="$state_dir/home"
-            export XDG_CONFIG_HOME="$state_dir/xdg/config"
-            export XDG_DATA_HOME="$state_dir/xdg/data"
             export XDG_STATE_HOME="$state_dir/xdg/state"
-            export XDG_CACHE_HOME="$state_dir/xdg/cache"
-            export XDG_RUNTIME_DIR="$state_dir/runtime"
             export KAKOUNE_CONFIG_DIR="$kak_cfg"
             export KAK_TREE_SITTER_DATA="${ktsData}"
             export KAK_TREE_SITTER_CONFIG="${ktsData}/config.toml"
             export BAT_CACHE_DIR="${batCache}"
             export BAT_THEME="moegi"
-            export TMUX_TMPDIR="$state_dir/tmux"
+            export COLORTERM="''${COLORTERM:-truecolor}"
 
             cat > "$state_dir/tmux/tmux.conf" <<'EOF'
             set -g default-terminal "tmux-256color"
@@ -163,17 +164,18 @@ path = "%s"
 
             read -r pwd_hash _ < <(printf '%s' "$PWD" | cksum)
             sess_name="kak-$pwd_hash"
+            sock_path="/tmp/kak-try-''${UID:-$(id -u)}-$pwd_hash.sock"
 
-            exec tmux -S "$state_dir/tmux/tmux.sock" -f "$state_dir/tmux/tmux.conf" new-session -A -s "$sess_name" -- kak "$@"
+            exec tmux -S "$sock_path" -f "$state_dir/tmux/tmux.conf" new-session -A -s "$sess_name" -- kak "$@"
           '';
         };
+
       mkArtideck =
         pkgs:
         pkgs.writeShellApplication {
           name = "artideck";
           runtimeInputs = [ pkgs.nodejs_22 ];
           text = ''
-            set -euo pipefail
             export RYUGI_INSTALL_ROOT="''${RYUGI_INSTALL_ROOT:-$PWD/.sandbox/artideck}"
             export RYUGI_BIN_DIR="''${RYUGI_BIN_DIR:-$PWD/.sandbox/artideck/bin}"
             mkdir -p "$RYUGI_INSTALL_ROOT" "$RYUGI_BIN_DIR"
@@ -187,7 +189,6 @@ path = "%s"
           name = "adeck";
           runtimeInputs = [ pkgs.nodejs_22 ];
           text = ''
-            set -euo pipefail
             export RYUGI_INSTALL_ROOT="''${RYUGI_INSTALL_ROOT:-$PWD/.sandbox/artideck}"
             export RYUGI_BIN_DIR="''${RYUGI_BIN_DIR:-$PWD/.sandbox/artideck/bin}"
             mkdir -p "$RYUGI_INSTALL_ROOT" "$RYUGI_BIN_DIR"
@@ -197,32 +198,44 @@ path = "%s"
             exec npx --yes --package=artideck adeck "$@"
           '';
         };
+
       mkKakTest =
         pkgs:
+        let
+          ktsData = mkKtsData pkgs;
+          batCache = mkBatCache pkgs;
+        in
         pkgs.writeShellApplication {
           name = "kak-test";
           runtimeInputs = with pkgs; [
+            coreutils
+            findutils
+            gawk
+            gnugrep
+            gnused
+            gitMinimal
             luajit
             kakoune
             kakoune-lsp
-            kak-tree-sitter
+            (ktsPkg pkgs)
             tmux
             fzf
             fd
             ripgrep
             bat
-            yazi
+            (yaziPkg pkgs)
           ];
           text = ''
-            set -euo pipefail
             export KAK_REPO_ROOT="$PWD"
-            export KAK_TREE_SITTER_DATA="${mkKtsData pkgs}"
-            export KAK_TREE_SITTER_CONFIG="${mkKtsData pkgs}/config.toml"
-            export BAT_CACHE_DIR="${mkBatCache pkgs}"
+            export KAK_TREE_SITTER_DATA="${ktsData}"
+            export KAK_TREE_SITTER_CONFIG="${ktsData}/config.toml"
+            export BAT_CACHE_DIR="${batCache}"
             export BAT_THEME="moegi"
+            export COLORTERM="''${COLORTERM:-truecolor}"
             exec luajit "$PWD/tests/run.lua" "$@"
           '';
         };
+
       mkKakBench =
         pkgs:
         pkgs.writeShellApplication {
@@ -234,11 +247,11 @@ path = "%s"
             coreutils
           ];
           text = ''
-            set -euo pipefail
             export KAK_REPO_ROOT="$PWD"
             exec luajit "$PWD/tests/bench.lua" "$@"
           '';
         };
+
       mkKakd =
         pkgs:
         pkgs.writeShellApplication {
@@ -251,11 +264,11 @@ path = "%s"
             (mkKakBench pkgs)
           ];
           text = ''
-            set -euo pipefail
             export KAK_REPO_ROOT="$PWD"
             exec luajit "$PWD/scripts/kakd.lua" "$@"
           '';
         };
+
       mkKakWatch =
         pkgs:
         pkgs.writeShellApplication {
@@ -286,6 +299,10 @@ path = "%s"
           type = "app";
           program = "${mkKakd pkgs}/bin/kakd";
         };
+        kak-test = {
+          type = "app";
+          program = "${mkKakTest pkgs}/bin/kak-test";
+        };
         kak-bench = {
           type = "app";
           program = "${mkKakBench pkgs}/bin/kak-bench";
@@ -306,13 +323,13 @@ path = "%s"
             nodejs_22
             kakoune
             kakoune-lsp
-            kak-tree-sitter
+            (ktsPkg pkgs)
             tmux
             fzf
             fd
             ripgrep
             bat
-            yazi
+            (yaziPkg pkgs)
             go
             gopls
             nil
@@ -326,6 +343,7 @@ path = "%s"
             export KAK_TREE_SITTER_CONFIG="${mkKtsData pkgs}/config.toml"
             export BAT_CACHE_DIR="${mkBatCache pkgs}"
             export BAT_THEME="moegi"
+            export COLORTERM="''${COLORTERM:-truecolor}"
             mkdir -p "$RYUGI_INSTALL_ROOT" "$RYUGI_BIN_DIR"
             export PATH="$RYUGI_BIN_DIR:$PATH"
           '';

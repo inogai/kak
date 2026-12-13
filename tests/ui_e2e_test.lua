@@ -57,7 +57,7 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
   f:close()
 
   local env_prefix = string.format(
-    "HOME=%s XDG_CONFIG_HOME=%s XDG_DATA_HOME=%s XDG_STATE_HOME=%s XDG_CACHE_HOME=%s XDG_RUNTIME_DIR=%s TMPDIR=%s KAKOUNE_CONFIG_DIR=%s KAK_TREE_SITTER_CONFIG=%s TMUX_TMPDIR=%s ",
+    "TERM=xterm-256color COLORTERM=truecolor HOME=%s XDG_CONFIG_HOME=%s XDG_DATA_HOME=%s XDG_STATE_HOME=%s XDG_CACHE_HOME=%s XDG_RUNTIME_DIR=%s TMPDIR=%s KAKOUNE_CONFIG_DIR=%s KAK_TREE_SITTER_CONFIG=%s TMUX_TMPDIR=%s ",
     T.sh_quote(tmp .. "/home"),
     T.sh_quote(tmp .. "/xdg/config"),
     T.sh_quote(tmp .. "/xdg/data"),
@@ -119,17 +119,35 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
   sf:write("package main\n\nfunc main() {\n\tprintln(\"hi\")\n}\n")
   sf:close()
 
+  local client_pid_file = tmp .. "/client.pid"
+  local function cleanup()
+    local kts_pid = T.read_file(tmp .. "/runtime/kak-tree-sitter/pid")
+    if kts_pid then
+      kts_pid = kts_pid:gsub("%s+", "")
+      if kts_pid ~= "" then os.execute("kill " .. kts_pid .. " >/dev/null 2>&1") end
+    end
+    tmux("kill-server")
+    local cpid = T.read_file(client_pid_file)
+    if cpid then
+      cpid = cpid:gsub("%s+", "")
+      if cpid ~= "" then os.execute("kill " .. cpid .. " >/dev/null 2>&1") end
+    end
+    T.exec("rm -rf " .. T.sh_quote(tmp))
+  end
+
   local rc, out = tmux(string.format(
     "-f %s new-session -d -s kak -x 120 -y 40 -c %s -- kak %s",
     T.sh_quote(conf),
     T.sh_quote(ROOT),
     T.sh_quote(sample)
   ))
-  T.assert_eq(rc, 0, "failed to launch headless tmux+kak: " .. out)
+  if rc ~= 0 then
+    cleanup()
+    error("failed to launch headless tmux+kak: " .. out)
+  end
 
   -- Attach a headless PTY client that answers terminal capability queries (DA1/XTVERSION/OSC11)
   -- so both fzf --tmux and Yazi (tmux allow-passthrough) behave like a real terminal.
-  local client_pid_file = tmp .. "/client.pid"
   os.execute(string.format(
     "(%sluajit %s %s kak >/dev/null 2>&1 & echo $! > %s) >/dev/null 2>&1",
     env_prefix,
@@ -139,10 +157,14 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
   ))
 
   -- Wait for tmux to register the attached client
-  T.wait_until(2.0, 0.05, function()
+  local attached = T.wait_until(2.0, 0.05, function()
     local crc, cout = tmux("list-clients -t kak")
     return crc == 0 and cout:find("/dev/") ~= nil, cout
   end)
+  if not attached then
+    cleanup()
+    error("headless PTY client did not attach to tmux within 2s")
+  end
 
   -- Wait for Kakoune modeline to render
   local ready = T.wait_until(4.0, 0.05, function()
@@ -151,8 +173,7 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
   end)
   if not ready then
     local last = capture()
-    tmux("kill-server")
-    T.exec("rm -rf " .. T.sh_quote(tmp))
+    cleanup()
     error("Kakoune did not render NOR + sample.go within 4s:\n" .. last)
   end
 
@@ -169,14 +190,7 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
     has_floating_pane = has_floating_pane,
   })
 
-  tmux("kill-server")
-  local cpid = T.read_file(client_pid_file)
-  if cpid then
-    cpid = cpid:gsub("%s+", "")
-    if cpid ~= "" then os.execute("kill " .. cpid .. " >/dev/null 2>&1") end
-  end
-  T.exec("rm -rf " .. T.sh_quote(tmp))
-
+  cleanup()
   if not ok then error(err, 0) end
 end
 

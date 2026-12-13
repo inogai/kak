@@ -4,7 +4,7 @@
 # when available, or falls back to local grammars if present.
 
 try %{
-  declare-option -hidden bool treesitter_loaded true
+  define-command -hidden treesitter-loaded-guard %{ nop }
 
   evaluate-commands %sh{
     command -v kak-tree-sitter >/dev/null 2>&1 || exit 0
