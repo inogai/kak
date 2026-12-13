@@ -95,15 +95,15 @@ path = "%s"
       ktsPkg = pkgs: pkgs.kak-tree-sitter-unwrapped or pkgs.kak-tree-sitter;
       yaziPkg = pkgs: pkgs.yazi-unwrapped or pkgs.yazi;
 
-      mkKakTry =
-        pkgs:
+      mkKakWrapper =
+        pkgs: binName:
         let
           defaultKakConfig = ./.kak;
           ktsData = mkKtsData pkgs;
           batCache = mkBatCache pkgs;
         in
         pkgs.writeShellApplication {
-          name = "kak-try";
+          name = binName;
           runtimeInputs = with pkgs; [
             coreutils
             findutils
@@ -147,6 +147,19 @@ path = "%s"
             export BAT_THEME="moegi"
             export COLORTERM="''${COLORTERM:-truecolor}"
 
+            # Direct passthrough for non-interactive / server-control Kakoune flags
+            is_client=0
+            for arg in "$@"; do
+              case "$arg" in
+                -l|-p|-d|-clear|-f|-version|-help)
+                  exec "${pkgs.kakoune}/bin/kak" "$@"
+                  ;;
+                -c|-C)
+                  is_client=1
+                  ;;
+              esac
+            done
+
             cat > "$state_dir/tmux/tmux.conf" <<'EOF'
             set -g default-terminal "tmux-256color"
             set -as terminal-features ",*:RGB"
@@ -163,12 +176,20 @@ path = "%s"
             EOF
 
             read -r pwd_hash _ < <(printf '%s' "$PWD" | cksum)
-            sess_name="kak-$pwd_hash"
             sock_path="/tmp/kak-try-''${UID:-$(id -u)}-$pwd_hash.sock"
 
-            exec tmux -S "$sock_path" -f "$state_dir/tmux/tmux.conf" new-session -A -s "$sess_name" -- kak "$@"
+            if [ "$is_client" -eq 1 ]; then
+              sess_name="kak-$pwd_hash-$$"
+              exec tmux -S "$sock_path" -f "$state_dir/tmux/tmux.conf" new-session -s "$sess_name" -- "${pkgs.kakoune}/bin/kak" "$@"
+            fi
+
+            sess_name="kak-$pwd_hash"
+            exec tmux -S "$sock_path" -f "$state_dir/tmux/tmux.conf" new-session -A -s "$sess_name" -- "${pkgs.kakoune}/bin/kak" "$@"
           '';
         };
+
+      mkKakTry = pkgs: mkKakWrapper pkgs "kak-try";
+      mkKak = pkgs: mkKakWrapper pkgs "kak";
 
       mkArtideck =
         pkgs:
@@ -281,7 +302,8 @@ path = "%s"
     in
     {
       packages = forAllSystems (pkgs: {
-        default = mkKakTry pkgs;
+        default = mkKak pkgs;
+        kak = mkKak pkgs;
         kak-try = mkKakTry pkgs;
         kts-data = mkKtsData pkgs;
         bat-cache = mkBatCache pkgs;
@@ -290,8 +312,51 @@ path = "%s"
         kak-bench = mkKakBench pkgs;
       });
 
+      overlays.default = final: _prev: {
+        kak-inogai = mkKak final;
+      };
+
+      homeModules =
+        let
+          kakModule =
+            {
+              pkgs,
+              lib,
+              config,
+              ...
+            }:
+            let
+              cfg = config.programs.kak-inogai;
+            in
+            {
+              options.programs.kak-inogai = {
+                enable = lib.mkEnableOption "kak-inogai isolated Kakoune editor";
+                defaultEditor = lib.mkOption {
+                  type = lib.types.bool;
+                  default = false;
+                  description = "Set EDITOR and VISUAL to kak.";
+                };
+              };
+              config = lib.mkIf cfg.enable {
+                home.packages = [ (mkKak pkgs) ];
+                home.sessionVariables = lib.mkIf cfg.defaultEditor {
+                  EDITOR = "kak";
+                  VISUAL = "kak";
+                };
+              };
+            };
+        in
+        {
+          default = kakModule;
+          kak = kakModule;
+        };
+
       apps = forAllSystems (pkgs: {
         default = {
+          type = "app";
+          program = "${mkKak pkgs}/bin/kak";
+        };
+        kak-try = {
           type = "app";
           program = "${mkKakTry pkgs}/bin/kak-try";
         };

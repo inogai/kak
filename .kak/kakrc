@@ -1,10 +1,14 @@
 set-option global ui_options terminal_assistant=none terminal_info_max_width=60
 add-highlighter -override global/show-matching show-matching
-add-highlighter -override global/number-lines number-lines -relative -hlcursor -separator '  '
+remove-hooks global line-numbers
+hook -group line-numbers global WinCreate .* %{
+  add-highlighter -override window/number-lines number-lines -relative -hlcursor -separator '  '
+}
 source "%val{config}/rainbow.kak"
 source "%val{config}/indent.kak"
 source "%val{config}/editing.kak"
 source "%val{config}/git-gutter.kak"
+source "%val{config}/dashboard.kak"
 try %{ declare-option -hidden str mode_label "NOR" }
 try %{ declare-option -hidden str lsp_modeline_code_actions "" }
 try %{ declare-option -hidden str lsp_modeline_progress "" }

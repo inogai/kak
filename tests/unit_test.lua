@@ -308,4 +308,34 @@ T.test("bat/moegi.tmTheme: exists and renders Moegi Pink/Mint ANSI colors when B
   end
 end)
 
+T.test("lua/session: saves real buffers, preserves active file, ignores scratch, and restores cleanly", function()
+  local sess = require("session")
+  local tmp = T.mktemp_dir("kak-sess")
+  local proj = tmp .. "/proj"
+  T.exec("mkdir -p " .. T.sh_quote(proj))
+  local f1 = proj .. "/a.c"
+  local f2 = proj .. "/b's.c"
+  assert(io.open(f1, "w")):close()
+  assert(io.open(f2, "w")):close()
+
+  -- Empty / scratch-only save returns 0 and writes nothing
+  T.assert_eq(sess.save_session(tmp, proj, "*dashboard*", { "*dashboard*", "*scratch*", "*debug*" }), 0)
+  T.assert_match(sess.build_restore_cmd(tmp, proj), "No saved session")
+
+  -- Save two real files with f2 active
+  local n = sess.save_session(tmp, proj, f2, { "*debug*", f1, f2, "*scratch*" })
+  T.assert_eq(n, 2)
+
+  -- Subsequent scratch-only save must NOT clobber existing session
+  T.assert_eq(sess.save_session(tmp, proj, "*dashboard*", { "*dashboard*" }), 0)
+
+  local cmd = sess.build_restore_cmd(tmp, proj)
+  T.assert_match(cmd, "edit %-existing '" .. f1:gsub("%-", "%%-") .. "'")
+  T.assert_match(cmd, "b''s%.c'")
+  T.assert_match(cmd, "delete%-buffer %*dashboard%*")
+  T.assert_match(cmd, "Restored 2 buffers")
+
+  T.exec("rm -rf " .. T.sh_quote(tmp))
+end)
+
 return T.run("Unit & Contract Tests")

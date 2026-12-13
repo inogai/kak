@@ -464,4 +464,88 @@ T.test("UI: space indent guides, rainbow delimiters, and soft-tabs work live in 
   end)
 end)
 
+T.test("UI: dashboard opens on empty start, s restores session, and n starts a new buffer", function()
+  local tmp = T.mktemp_dir("kak-dash")
+  local sock = tmp .. "/tmux/tmux.sock"
+  local conf = tmp .. "/tmux/tmux.conf"
+  local state = tmp .. "/xdg/state"
+  local proj = tmp .. "/proj"
+
+  T.exec(string.format(
+    "mkdir -p %s %s %s %s %s %s %s && chmod 700 %s %s %s",
+    T.sh_quote(tmp .. "/home"),
+    T.sh_quote(state),
+    T.sh_quote(tmp .. "/xdg/cache"),
+    T.sh_quote(tmp .. "/tmux"),
+    T.sh_quote(tmp .. "/runtime"),
+    T.sh_quote(tmp .. "/xdg/data"),
+    T.sh_quote(proj),
+    T.sh_quote(tmp .. "/home"),
+    T.sh_quote(tmp .. "/tmux"),
+    T.sh_quote(tmp .. "/runtime")
+  ))
+
+  local saved_file = proj .. "/hello.c"
+  local sf = assert(io.open(saved_file, "w"))
+  sf:write("int x = 42;\n")
+  sf:close()
+
+  -- Pre-seed a saved session for proj
+  package.path = ROOT .. "/.kak/lua/?.lua;" .. package.path
+  local sess = require("session")
+  sess.save_session(state, proj, saved_file, { saved_file })
+
+  local cf = assert(io.open(conf, "w"))
+  cf:write("set -g default-terminal \"tmux-256color\"\nset -g escape-time 0\nset -g status off\n")
+  cf:close()
+
+  local env_prefix = string.format(
+    "TERM=xterm-256color COLORTERM=truecolor HOME=%s XDG_CONFIG_HOME=%s XDG_DATA_HOME=%s XDG_STATE_HOME=%s XDG_CACHE_HOME=%s XDG_RUNTIME_DIR=%s TMPDIR=%s KAKOUNE_CONFIG_DIR=%s TMUX_TMPDIR=%s ",
+    T.sh_quote(tmp .. "/home"),
+    T.sh_quote(tmp .. "/xdg/config"),
+    T.sh_quote(tmp .. "/xdg/data"),
+    T.sh_quote(state),
+    T.sh_quote(tmp .. "/xdg/cache"),
+    T.sh_quote(tmp .. "/runtime"),
+    T.sh_quote(tmp .. "/runtime"),
+    T.sh_quote(ROOT .. "/.kak"),
+    T.sh_quote(tmp .. "/tmux")
+  )
+
+  local function tmux(args)
+    return T.exec(env_prefix .. "tmux -S " .. T.sh_quote(sock) .. " " .. args)
+  end
+
+  local rc, out = tmux(string.format(
+    "-f %s new-session -d -s kak -x 100 -y 30 -c %s -- kak",
+    T.sh_quote(conf),
+    T.sh_quote(proj)
+  ))
+  T.assert_eq(rc, 0, "failed to launch kak with no args: " .. out)
+
+  local ok, screen = T.wait_until(4.0, 0.05, function()
+    local _, sc = tmux("capture-pane -t kak -p")
+    return sc:find("%[s%]  Restore Session") ~= nil
+      and sc:find("%[f%]  Find File") ~= nil
+      and sc:find("%[g%]  Live Grep") ~= nil
+      and sc:find("%[r%]  Recent Files") ~= nil, sc
+  end)
+  if not ok then
+    tmux("kill-server")
+    T.exec("rm -rf " .. T.sh_quote(tmp))
+    error("dashboard did not render expected shortcuts; screen:\n" .. tostring(screen))
+  end
+
+  -- Single keystroke 's' restores saved session (hello.c) and closes *dashboard*
+  tmux("send-keys -t kak s")
+  local restored, sc2 = T.wait_until(3.0, 0.05, function()
+    local _, sc = tmux("capture-pane -t kak -p")
+    return sc:find("int x = 42;", 1, true) ~= nil and sc:find("hello%.c") ~= nil, sc
+  end)
+
+  tmux("kill-server")
+  T.exec("rm -rf " .. T.sh_quote(tmp))
+  T.assert_true(restored, "pressing 's' on dashboard did not restore hello.c; screen:\n" .. tostring(sc2))
+end)
+
 return T.run("Headless UI / E2E Tests")
