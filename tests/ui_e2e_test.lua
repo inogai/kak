@@ -448,6 +448,19 @@ T.test("UI: space indent guides, rainbow delimiters, and soft-tabs work live in 
       return raw:find("\n        x\n", 1, true) ~= nil and raw:find("\t", 1, true) == nil, raw
     end)
     T.assert_true(soft_ok, "expected Tab in C Insert mode to insert 4 spaces; got:\n" .. tostring(T.read_file(c_file)))
+
+    -- Verify auto-pairs: { + } overtype -> {}, "hi" -> "hi", 'c' -> 'c', don't -> don't, { + BSpace -> empty
+    local ap_file = s.tmp .. "/proj/pairs.c"
+    s.send("':' 'edit " .. ap_file .. "' Enter")
+    T.sleep(0.2)
+    s.send("i '{' '}' Enter '\"' 'h' 'i' '\"' Enter \"'\" 'c' \"'\" Enter 'd' 'o' 'n' \"'\" 't' Enter '{' BSpace 'o' 'k' Escape")
+    T.sleep(0.15)
+    s.send("':' 'w' Enter")
+    local ap_ok = T.wait_until(2.0, 0.05, function()
+      local raw = T.read_file(ap_file) or ""
+      return raw == "{}\n\"hi\"\n'c'\ndon't\nok\n", raw
+    end)
+    T.assert_true(ap_ok, "auto-pairs mismatch; got:\n" .. tostring(T.read_file(ap_file)))
   end)
 end)
 

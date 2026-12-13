@@ -76,12 +76,32 @@ hook -group tab-complete global InsertCompletionShow .* %{
   }
 }
 
-# Lightweight auto-pairs (zero-spawn pure Kakoune; cursor is already on char after inserted opener)
+# Lightweight auto-pairs (zero-spawn pure Kakoune: pair, overtype skip, empty-pair backspace)
 remove-hooks global auto-pairs
-hook -group auto-pairs global InsertChar '\(' %@ try %! execute-keys -draft '<a-k>[\s\)\]\}\n]<ret>'; execute-keys ')<left>' ! @
-hook -group auto-pairs global InsertChar '\[' %@ try %! execute-keys -draft '<a-k>[\s\)\]\}\n]<ret>'; execute-keys ']<left>' ! @
-hook -group auto-pairs global InsertChar '\{' %@ try %! execute-keys -draft '<a-k>[\s\)\]\}\n]<ret>'; execute-keys '}<left>' ! @
-hook -group auto-pairs global InsertChar '"'  %@ try %! execute-keys -draft '<a-k>[\s\)\]\}\n]<ret>'; execute-keys -draft 'hh<a-K>[\w"\\]<ret>'; execute-keys '"<left>' ! @
+remove-hooks global auto-pairs-squote
+# Openers: pair when next char is whitespace, closer, newline, or punctuation
+hook -group auto-pairs global InsertChar '\(' %@ try %! execute-keys -draft '<a-k>[\s\)\]\}\n,;:]<ret>'; execute-keys ')<left>' ! @
+hook -group auto-pairs global InsertChar '\[' %@ try %! execute-keys -draft '<a-k>[\s\)\]\}\n,;:]<ret>'; execute-keys ']<left>' ! @
+hook -group auto-pairs global InsertChar '\{' %@ try %! execute-keys -draft '<a-k>[\s\)\]\}\n,;:]<ret>'; execute-keys '}<left>' ! @
+# Closers: skip over matching closer already under cursor (e.g. typing } inside {} -> {})
+hook -group auto-pairs global InsertChar '\)' %@ try %! execute-keys -draft '<a-k>\)<ret>'; execute-keys '<del>' ! @
+hook -group auto-pairs global InsertChar '\]' %@ try %! execute-keys -draft '<a-k>\]<ret>'; execute-keys '<del>' ! @
+hook -group auto-pairs global InsertChar '\}' %@ try %! execute-keys -draft '<a-k>\}<ret>'; execute-keys '<del>' ! @
+# Quotes: skip over existing quote, otherwise pair unless preceded by word/quote/backslash
+hook -group auto-pairs global InsertChar '"' %@ try %! execute-keys -draft '<a-k>"<ret>'; execute-keys '<del>' ! catch %! try %~ execute-keys -draft '<a-k>[\s\)\]\}\n,;:]<ret>'; execute-keys -draft 'h<a-h><a-K>[\w"\\]"\z<ret>'; execute-keys '"<left>' ~ ! @
+# Single-quote auto-pair (window-scoped so Rust disables it for lifetimes like 'a)
+hook -group auto-pairs global WinCreate .* %#
+  hook window -group auto-pairs-squote InsertChar "'" %@ try %! execute-keys -draft %^<a-k>'<ret>^; execute-keys '<del>' ! catch %! try %~ execute-keys -draft '<a-k>[\s\)\]\}\n,;:]<ret>'; execute-keys -draft %^h<a-h><a-K>[\w'\\]'\z<ret>^; execute-keys %^'<left>^ ~ ! @
+#
+hook -group auto-pairs global WinSetOption filetype=rust %{
+  remove-hooks window auto-pairs-squote
+}
+# Backspace inside an empty pair deletes the matching closer too
+hook -group auto-pairs global InsertDelete '\(' %@ try %! execute-keys -draft '<a-k>\)<ret>'; execute-keys '<del>' ! @
+hook -group auto-pairs global InsertDelete '\[' %@ try %! execute-keys -draft '<a-k>\]<ret>'; execute-keys '<del>' ! @
+hook -group auto-pairs global InsertDelete '\{' %@ try %! execute-keys -draft '<a-k>\}<ret>'; execute-keys '<del>' ! @
+hook -group auto-pairs global InsertDelete '"'  %@ try %! execute-keys -draft '<a-k>"<ret>'; execute-keys '<del>' ! @
+hook -group auto-pairs global InsertDelete "'"  %@ try %! execute-keys -draft %^<a-k>'<ret>^; execute-keys '<del>' ! @
 
 # Commenting (gc / gC in goto mode, matching Neovim/Helix muscle memory)
 map global goto c '<esc>: comment-line<ret>' -docstring 'comment line'
