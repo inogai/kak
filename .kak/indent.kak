@@ -17,6 +17,7 @@ define-command -override -hidden indent-update-run %{
   evaluate-commands -draft %{
     execute-keys '%'
     evaluate-commands %sh{
+      : "${kak_selection:-}"
       exec luajit "$kak_config/lua/indent.lua" --env "$kak_timestamp" "${kak_opt_indentwidth:-4}"
     }
   }

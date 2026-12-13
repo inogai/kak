@@ -21,11 +21,24 @@ hook -group lang-indent global WinSetOption filetype=(rust|python|c|cpp) %{
   set-option buffer tabstop 4
 }
 
+# Soft tabs in Insert mode whenever indentwidth > 0 (keeps real tabs for Go where indentwidth=0)
+remove-hooks global soft-tabs
+hook -group soft-tabs global WinSetOption indentwidth=[1-9].* %{
+  remove-hooks window soft-tabs-insert
+  hook window -group soft-tabs-insert InsertChar \t %{
+    execute-keys -draft 'h@'
+  }
+}
+hook -group soft-tabs global WinSetOption indentwidth=0 %{
+  remove-hooks window soft-tabs-insert
+}
+
 # System clipboard sync on yank/delete/change + explicit clipboard paste
 # (SSH: OSC52 w/ tmux passthrough; local: pbcopy/clip.exe/wl-copy/xclip, OSC52 fallback)
 remove-hooks global sys-clipboard
 hook -group sys-clipboard global NormalKey y|d|c %{
   nop %sh{
+    : "${kak_main_reg_dquote:-}" "${kak_client_env_TTY:-}"
     (luajit "$kak_config/lua/clipboard.lua" copy) >/dev/null 2>&1 </dev/null &
   }
 }

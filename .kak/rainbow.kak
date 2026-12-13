@@ -15,6 +15,7 @@ define-command -override -hidden rainbow-update-run %{
   evaluate-commands -draft %{
     execute-keys '%'
     evaluate-commands %sh{
+      : "${kak_selection:-}"
       exec luajit "$kak_config/lua/rainbow.lua" --env "$kak_timestamp"
     }
   }

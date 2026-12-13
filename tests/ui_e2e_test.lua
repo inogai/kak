@@ -404,4 +404,37 @@ T.test("UI: kak-tree-sitter highlights Go and Lua buffers with real Moegi ANSI c
   end)
 end)
 
+T.test("UI: space indent guides, rainbow delimiters, and soft-tabs work live in C buffers", function()
+  with_kak_session(function(s)
+    local c_file = s.tmp .. "/proj/sample.c"
+    local cf = assert(io.open(c_file, "w"))
+    cf:write("int main(void) {\n    if (1) {\n        return 0;\n    }\n}\n")
+    cf:close()
+    s.send("':' 'edit " .. c_file .. "' Enter")
+
+    local out_file = s.tmp .. "/indent_rainbow.txt"
+    local ok, content = T.wait_until(3.0, 0.1, function()
+      s.send("':' 'nop %sh{ printf \"guides=%s\\nrainbow=%s\" \"$kak_opt_indent_guides\" \"$kak_opt_rainbow_ranges\" > " .. out_file .. " }' Enter")
+      T.sleep(0.1)
+      local c = T.read_file(out_file) or ""
+      return c:find("2.1,2.1|{Whitespace}▏", 1, true) ~= nil
+        and c:find("3.5,3.5|{Whitespace}▏", 1, true) ~= nil
+        and c:find("Rainbow1", 1, true) ~= nil, c
+    end)
+    T.assert_true(ok, "expected space indent guides + rainbow ranges in C buffer; got:\n" .. tostring(content))
+
+    -- Verify soft-tabs: O auto-indents 4 spaces, then Tab adds 4 more spaces (8 total, zero literal \t)
+    s.send("5 g O")
+    T.sleep(0.1)
+    s.send("Tab 'x' Escape")
+    T.sleep(0.1)
+    s.send("':' 'w' Enter")
+    local soft_ok = T.wait_until(2.0, 0.05, function()
+      local raw = T.read_file(c_file) or ""
+      return raw:find("\n        x\n", 1, true) ~= nil and raw:find("\t", 1, true) == nil, raw
+    end)
+    T.assert_true(soft_ok, "expected Tab in C Insert mode to insert 4 spaces; got:\n" .. tostring(T.read_file(c_file)))
+  end)
+end)
+
 return T.run("Headless UI / E2E Tests")
