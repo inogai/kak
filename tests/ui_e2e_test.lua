@@ -5,6 +5,119 @@ local T = require("tests.harness")
 
 local ROOT = os.getenv("KAK_REPO_ROOT") or "."
 
+local function read_pid(path)
+  local pid = T.read_file(path)
+  if not pid then return nil end
+  pid = pid:gsub("%s+", "")
+  if pid:match("^%d+$") then return pid end
+  return nil
+end
+
+local function pid_alive(pid)
+  local ok = os.execute("kill -0 " .. pid .. " >/dev/null 2>&1")
+  return ok == 0 or ok == true
+end
+
+local function stop_pid(pid)
+  if not pid or not pid_alive(pid) then return false end
+  os.execute("kill " .. pid .. " >/dev/null 2>&1")
+  local deadline = T.now() + 1.0
+  while T.now() < deadline and pid_alive(pid) do
+    T.sleep(0.02)
+  end
+  if pid_alive(pid) then
+    os.execute("kill -KILL " .. pid .. " >/dev/null 2>&1")
+    deadline = T.now() + 1.0
+    while T.now() < deadline and pid_alive(pid) do
+      T.sleep(0.02)
+    end
+  end
+  return true
+end
+
+local function pgrp_alive(pid)
+  local ok = os.execute("kill -s 0 -- -" .. pid .. " >/dev/null 2>&1")
+  return ok == 0 or ok == true
+end
+
+local function stop_pane_group(pid)
+  if not pid or not pid:match("^%d+$") then return end
+  if not pgrp_alive(pid) then return end
+  os.execute("kill -TERM -- -" .. pid .. " >/dev/null 2>&1")
+  local deadline = T.now() + 1.0
+  while T.now() < deadline and pgrp_alive(pid) do
+    T.sleep(0.02)
+  end
+  if pgrp_alive(pid) then
+    os.execute("kill -KILL -- -" .. pid .. " >/dev/null 2>&1")
+    deadline = T.now() + 1.0
+    while T.now() < deadline and pgrp_alive(pid) do
+      T.sleep(0.02)
+    end
+  end
+end
+
+local function descendant_pids(roots)
+  local children = {}
+  local p = io.popen("ps -axo pid=,ppid= 2>/dev/null")
+  if p then
+    for line in p:lines() do
+      local pid, ppid = line:match("^%s*(%d+)%s+(%d+)")
+      if pid and ppid then
+        children[ppid] = children[ppid] or {}
+        children[ppid][#children[ppid] + 1] = pid
+      end
+    end
+    p:close()
+  end
+  local out, seen = {}, {}
+  local function walk(pid)
+    if seen[pid] then return end
+    seen[pid] = true
+    out[#out + 1] = pid
+    for _, child in ipairs(children[pid] or {}) do
+      walk(child)
+    end
+  end
+  for _, root in ipairs(roots) do walk(root) end
+  return out
+end
+
+local function cleanup_daemons_once(tmp)
+  local found = false
+  -- kak-tree-sitter daemon pid file
+  if stop_pid(read_pid(tmp .. "/runtime/kak-tree-sitter/pid")) then
+    found = true
+  end
+  -- kakoune-lsp daemons write runtime/kakoune-lsp/<session-pid>/pid
+  local p = io.popen(
+    "find " .. T.sh_quote(tmp .. "/runtime/kakoune-lsp") .. " -name pid -type f 2>/dev/null"
+  )
+  if p then
+    for path in p:lines() do
+      if stop_pid(read_pid(path)) then
+        found = true
+      end
+    end
+    p:close()
+  end
+  return found
+end
+
+local function cleanup_daemons(tmp)
+  -- Daemons can be mid-spawn when Kakoune is killed; rescan until quiet.
+  local quiet = 0
+  for _ = 1, 40 do
+    if cleanup_daemons_once(tmp) then
+      quiet = 0
+    else
+      quiet = quiet + 1
+      if quiet >= 6 then return end
+    end
+    T.sleep(0.05)
+  end
+end
+
 local function with_kak_session(fn)
   local tmp = T.mktemp_dir("kak-e2e")
   local sock = tmp .. "/tmux/tmux.sock"
@@ -121,17 +234,17 @@ set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
 
   local client_pid_file = tmp .. "/client.pid"
   local function cleanup()
-    local kts_pid = T.read_file(tmp .. "/runtime/kak-tree-sitter/pid")
-    if kts_pid then
-      kts_pid = kts_pid:gsub("%s+", "")
-      if kts_pid ~= "" then os.execute("kill " .. kts_pid .. " >/dev/null 2>&1") end
+    local _, pane_out = tmux("list-panes -t kak -F '#{pane_pid}'")
+    local pane_pids = {}
+    for pid in (pane_out or ""):gmatch("%d+") do
+      pane_pids[#pane_pids + 1] = pid
     end
+    local proc_pids = descendant_pids(pane_pids)
     tmux("kill-server")
-    local cpid = T.read_file(client_pid_file)
-    if cpid then
-      cpid = cpid:gsub("%s+", "")
-      if cpid ~= "" then os.execute("kill " .. cpid .. " >/dev/null 2>&1") end
-    end
+    for _, pid in ipairs(proc_pids) do stop_pid(pid) end
+    for _, pid in ipairs(pane_pids) do stop_pane_group(pid) end
+    stop_pid(read_pid(client_pid_file))
+    cleanup_daemons(tmp)
     T.exec("rm -rf " .. T.sh_quote(tmp))
   end
 
@@ -516,36 +629,53 @@ T.test("UI: dashboard opens on empty start, s restores session, and n starts a n
     return T.exec(env_prefix .. "tmux -S " .. T.sh_quote(sock) .. " " .. args)
   end
 
+  local function cleanup()
+    local _, pane_out = tmux("list-panes -t kak -F '#{pane_pid}'")
+    local pane_pids = {}
+    for pid in (pane_out or ""):gmatch("%d+") do
+      pane_pids[#pane_pids + 1] = pid
+    end
+    local proc_pids = descendant_pids(pane_pids)
+    tmux("kill-server")
+    for _, pid in ipairs(proc_pids) do stop_pid(pid) end
+    for _, pid in ipairs(pane_pids) do stop_pane_group(pid) end
+    cleanup_daemons(tmp)
+    T.exec("rm -rf " .. T.sh_quote(tmp))
+  end
+
   local rc, out = tmux(string.format(
     "-f %s new-session -d -s kak -x 100 -y 30 -c %s -- kak",
     T.sh_quote(conf),
     T.sh_quote(proj)
   ))
-  T.assert_eq(rc, 0, "failed to launch kak with no args: " .. out)
-
-  local ok, screen = T.wait_until(4.0, 0.05, function()
-    local _, sc = tmux("capture-pane -t kak -p")
-    return sc:find("%[s%]  Restore Session") ~= nil
-      and sc:find("%[f%]  Find File") ~= nil
-      and sc:find("%[g%]  Live Grep") ~= nil
-      and sc:find("%[r%]  Recent Files") ~= nil, sc
-  end)
-  if not ok then
-    tmux("kill-server")
-    T.exec("rm -rf " .. T.sh_quote(tmp))
-    error("dashboard did not render expected shortcuts; screen:\n" .. tostring(screen))
+  if rc ~= 0 then
+    cleanup()
+    error("failed to launch kak with no args: " .. out)
   end
 
-  -- Single keystroke 's' restores saved session (hello.c) and closes *dashboard*
-  tmux("send-keys -t kak s")
-  local restored, sc2 = T.wait_until(3.0, 0.05, function()
-    local _, sc = tmux("capture-pane -t kak -p")
-    return sc:find("int x = 42;", 1, true) ~= nil and sc:find("hello%.c") ~= nil, sc
+  local run_ok, run_err = pcall(function()
+    local ok, screen = T.wait_until(4.0, 0.05, function()
+      local _, sc = tmux("capture-pane -t kak -p")
+      return sc:find("%[s%]  Restore Session") ~= nil
+        and sc:find("%[f%]  Find File") ~= nil
+        and sc:find("%[g%]  Live Grep") ~= nil
+        and sc:find("%[r%]  Recent Files") ~= nil, sc
+    end)
+    if not ok then
+      error("dashboard did not render expected shortcuts; screen:\n" .. tostring(screen), 0)
+    end
+
+    -- Single keystroke 's' restores saved session (hello.c) and closes *dashboard*
+    tmux("send-keys -t kak s")
+    local restored, sc2 = T.wait_until(3.0, 0.05, function()
+      local _, sc = tmux("capture-pane -t kak -p")
+      return sc:find("int x = 42;", 1, true) ~= nil and sc:find("hello%.c") ~= nil, sc
+    end)
+    T.assert_true(restored, "pressing 's' on dashboard did not restore hello.c; screen:\n" .. tostring(sc2))
   end)
 
-  tmux("kill-server")
-  T.exec("rm -rf " .. T.sh_quote(tmp))
-  T.assert_true(restored, "pressing 's' on dashboard did not restore hello.c; screen:\n" .. tostring(sc2))
+  cleanup()
+  if not run_ok then error(run_err, 0) end
 end)
 
 return T.run("Headless UI / E2E Tests")
