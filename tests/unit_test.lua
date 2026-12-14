@@ -354,6 +354,24 @@ T.test("lua/popup: detects tmux > herdr-app > nil, parses hc IDs, and builds her
   T.assert_eq(popup.detect_backend(env({ HC_TERMINAL_ID = "vps/t9" })), "herdr-app")
   T.assert_eq(popup.detect_backend(env({})), nil)
 
+  -- host XDG_STATE_HOME derivation for hc/herdr-app (un-sandboxes Kak's XDG_STATE_HOME)
+  T.assert_eq(
+    popup.host_xdg_state(env({
+      HC_TERMINAL_SOCKET = "/Users/me/.local/state/herdr-core/default/default.sock",
+      XDG_STATE_HOME = "/repo/.sandbox/xdg/state",
+      HOME = "/Users/me",
+    })),
+    "/Users/me/.local/state"
+  )
+  T.assert_eq(
+    popup.host_xdg_state(env({ XDG_STATE_HOME = "/repo/.sandbox/xdg/state", HOME = "/Users/me" })),
+    "/Users/me/.local/state"
+  )
+  T.assert_eq(
+    popup.host_xdg_state(env({ XDG_STATE_HOME = "/custom/state" })),
+    "/custom/state"
+  )
+
   -- live `hc run --bg --json` schema uses "address"
   T.assert_eq(popup.parse_hc_id('{"address":"t5y","agent":"sh","cwd":"/tmp","state":"live","turn":0}\n'), "t5y")
   T.assert_eq(popup.parse_hc_id('{"id":"t42","status":"running"}\n'), "t42")
@@ -391,7 +409,7 @@ local function install_fake_herdr(tmp)
   write_exec(bin .. "/hc", [[
 #!/bin/sh
 log="${FAKE_HC_LOG:?}"
-printf '%s\n' "$*" >> "$log"
+printf 'XDG=%s %s\n' "$XDG_STATE_HOME" "$*" >> "$log"
 case "$1" in
   run)
     script=""
@@ -491,9 +509,11 @@ io.write(string.format("RC=%%s\nERR=%%s\nOUT_START\n%%sOUT_END\n", tostring(rc),
 ]], T.sh_quote(ROOT .. "/.kak/lua/?.lua"), T.sh_quote(tmp), T.sh_quote(tmp .. "/pick.err.log"))
 
   local extra = string.format(
-    "BAT_THEME=moegi HOME=%s LANG=en_US.UTF-8 XDG_CONFIG_HOME=%s TMPDIR=%s",
+    "BAT_THEME=moegi HOME=%s LANG=en_US.UTF-8 XDG_CONFIG_HOME=%s XDG_STATE_HOME=%s HC_TERMINAL_SOCKET=%s TMPDIR=%s",
     T.sh_quote(tmp .. "/home"),
     T.sh_quote(tmp .. "/xdgcfg"),
+    T.sh_quote(tmp .. "/sandbox-state"),
+    T.sh_quote(tmp .. "/real-state/herdr-core/default/default.sock"),
     T.sh_quote(tmp .. "/tmpdir")
   )
   local rc, out = run_driver(tmp, "ok_driver", driver, extra)
@@ -502,8 +522,8 @@ io.write(string.format("RC=%%s\nERR=%%s\nOUT_START\n%%sOUT_END\n", tostring(rc),
   T.assert_match(out, "ERR=nil")
   T.assert_match(out, "alpha\nbeta\nENV:moegi:" .. tmp:gsub("%-", "%%-") .. "/home:en_US%.UTF%-8:" .. tmp:gsub("%-", "%%-") .. "/xdgcfg:" .. tmp:gsub("%-", "%%-") .. "/tmpdir")
   local hclog = T.read_file(tmp .. "/hc.log") or ""
-  T.assert_match(hclog, "run %-%-bg %-%-no%-notify")
-  T.assert_match(hclog, "rm t99")
+  T.assert_match(hclog, "XDG=" .. tmp:gsub("%-", "%%-") .. "/real%-state run %-%-bg %-%-no%-notify")
+  T.assert_match(hclog, "XDG=" .. tmp:gsub("%-", "%%-") .. "/real%-state rm t99")
   T.assert_true(not hclog:find("kill t99", 1, true), "normal exit must not kill terminal")
   T.exec("rm -rf " .. T.sh_quote(tmp))
 end)

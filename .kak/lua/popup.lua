@@ -3,6 +3,7 @@
 --   M.sh_quote(s)
 --   M.detect_backend(env_fn) -> "tmux" | "herdr-app" | nil
 --   M.parse_hc_id(raw) -> string | nil
+--   M.host_xdg_state(env_fn) -> string | nil
 --   M.collect_env(names, env_fn) -> table
 --   M.build_herdr_script(opts) -> string
 --   M.run_herdr_app(opts) -> rc, stdout, err
@@ -63,6 +64,35 @@ function M.parse_hc_id(raw)
     end
   end
   return nil
+end
+
+-- Kakoune's Nix wrapper overrides XDG_STATE_HOME to isolate its own state
+-- (e.g. .sandbox/xdg/state). `hc` resolves its daemon socket from
+-- $XDG_STATE_HOME/herdr-core/<profile>/<sock>, so invoking `hc` with Kakoune's
+-- sandboxed XDG_STATE_HOME would spawn a separate daemon invisible to herdr-app.
+-- Recover the host XDG_STATE_HOME from HC_TERMINAL_SOCKET (or $HOME/.local/state).
+function M.host_xdg_state(env_fn)
+  local getenv = env_fn or os.getenv
+  local sock = getenv("HC_TERMINAL_SOCKET")
+  if sock and sock ~= "" then
+    local base = sock:match("^(.-)/herdr%-core/[^/]+/[^/]+$")
+    if base and base ~= "" then
+      return base
+    end
+  end
+  local home = getenv("HOME")
+  if home and home ~= "" then
+    return home .. "/.local/state"
+  end
+  return getenv("XDG_STATE_HOME")
+end
+
+local function hc_env_prefix(env_fn)
+  local state = M.host_xdg_state(env_fn)
+  if state and state ~= "" then
+    return "XDG_STATE_HOME=" .. M.sh_quote(state) .. " "
+  end
+  return ""
 end
 
 M.FORWARDED_ENV = {
@@ -171,23 +201,25 @@ local function trim(s)
   return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
-local function cleanup_terminal(hc_bin, term_id, kill_first)
+local function cleanup_terminal(hc_bin, term_id, kill_first, env_prefix)
+  local pfx = env_prefix or ""
   if kill_first then
-    run_quiet(M.sh_quote(hc_bin) .. " kill " .. M.sh_quote(term_id))
+    run_quiet(pfx .. M.sh_quote(hc_bin) .. " kill " .. M.sh_quote(term_id))
   end
   -- hc rm only removes finished terminals; the EXIT trap may have just written
   -- the done file while the shell is still exiting.
   for _ = 1, 20 do
-    if run_quiet(M.sh_quote(hc_bin) .. " rm " .. M.sh_quote(term_id)) then
+    if run_quiet(pfx .. M.sh_quote(hc_bin) .. " rm " .. M.sh_quote(term_id)) then
       return
     end
     sleep_ms(50)
   end
 end
 
-local function terminal_is_live(hc_bin, term_id)
+local function terminal_is_live(hc_bin, term_id, env_prefix)
+  local pfx = env_prefix or ""
   local p = io.popen(
-    M.sh_quote(hc_bin) .. " get --json " .. M.sh_quote(term_id) .. " 2>/dev/null",
+    pfx .. M.sh_quote(hc_bin) .. " get --json " .. M.sh_quote(term_id) .. " 2>/dev/null",
     "r"
   )
   if not p then return false end
@@ -254,10 +286,12 @@ function M.run_herdr_app(opts)
   sf:close()
   os.execute("chmod 700 " .. M.sh_quote(script_path))
 
+  local hc_prefix = hc_env_prefix()
   local cwd = opts.cwd or os.getenv("PWD") or "."
   local spawn_cmd = string.format(
-    "%s run --bg --no-notify --cwd %s --json -- sh %s 2>%s",
-    hc_bin,
+    "%s%s run --bg --no-notify --cwd %s --json -- sh %s 2>%s",
+    hc_prefix,
+    M.sh_quote(hc_bin),
     M.sh_quote(cwd),
     M.sh_quote(script_path),
     M.sh_quote(opts.errlog or "/dev/null")
@@ -279,7 +313,8 @@ function M.run_herdr_app(opts)
   -- so retry briefly on "no running terminal" before giving up.
   local peek_log = dir .. "/peek.log"
   local peek_cmd = string.format(
-    "herdr-app do terminal.peek --terminal %s >%s 2>&1",
+    "%sherdr-app do terminal.peek --terminal %s >%s 2>&1",
+    hc_prefix,
     M.sh_quote(term_id),
     M.sh_quote(peek_log)
   )
@@ -302,7 +337,7 @@ function M.run_herdr_app(opts)
     end
   end
   if not peek_ok then
-    cleanup_terminal(hc_bin, term_id, true)
+    cleanup_terminal(hc_bin, term_id, true, hc_prefix)
     remove_dir(dir)
     if peek_detail == "" then
       return nil, nil, "herdr-app terminal.peek failed"
@@ -325,18 +360,18 @@ function M.run_herdr_app(opts)
       break
     end
     if elapsed >= timeout_ms then
-      cleanup_terminal(hc_bin, term_id, true)
+      cleanup_terminal(hc_bin, term_id, true, hc_prefix)
       remove_dir(dir)
       return nil, nil, "herdr-app popup timed out"
     end
     if elapsed >= next_liveness then
-      if not terminal_is_live(hc_bin, term_id) then
+      if not terminal_is_live(hc_bin, term_id, hc_prefix) then
         done = read_file(done_file)
         if done and done ~= "" then
           rc = tonumber(done:match("-?%d+")) or 1
           break
         end
-        cleanup_terminal(hc_bin, term_id, true)
+        cleanup_terminal(hc_bin, term_id, true, hc_prefix)
         remove_dir(dir)
         return nil, nil, "herdr-app popup terminal exited without reporting a result"
       end
@@ -351,7 +386,7 @@ function M.run_herdr_app(opts)
     out = read_file(stdout_file) or ""
   end
 
-  cleanup_terminal(hc_bin, term_id, false)
+  cleanup_terminal(hc_bin, term_id, false, hc_prefix)
   remove_dir(dir)
   return rc, out, nil
 end
