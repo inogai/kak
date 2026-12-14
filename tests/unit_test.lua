@@ -343,30 +343,257 @@ T.test("lua/popup: detects tmux > herdr-app > nil, parses hc IDs, and builds her
   local function env(tbl)
     return function(k) return tbl[k] end
   end
+  local function exists(yes)
+    return function() return yes end
+  end
 
-  T.assert_eq(popup.detect_backend(env({ TMUX = "/tmp/tmux-501/default,123,0", HC_TERMINAL_ID = "t7" })), "tmux")
+  T.assert_eq(popup.detect_backend(env({ TMUX = "/tmp/tmux-501/default,123,0", HC_TERMINAL_ID = "t7" }), exists(true)), "tmux")
+  T.assert_eq(popup.detect_backend(env({ TMUX = "/tmp/gone,123,0", HC_TERMINAL_ID = "t7" }), exists(false)), "herdr-app")
+  T.assert_eq(popup.detect_backend(env({ TMUX = "/tmp/gone,123,0" }), exists(false)), nil)
   T.assert_eq(popup.detect_backend(env({ TMUX = "", HC_TERMINAL_ID = "t7" })), "herdr-app")
   T.assert_eq(popup.detect_backend(env({ HC_TERMINAL_ID = "vps/t9" })), "herdr-app")
   T.assert_eq(popup.detect_backend(env({})), nil)
 
+  -- live `hc run --bg --json` schema uses "address"
+  T.assert_eq(popup.parse_hc_id('{"address":"t5y","agent":"sh","cwd":"/tmp","state":"live","turn":0}\n'), "t5y")
   T.assert_eq(popup.parse_hc_id('{"id":"t42","status":"running"}\n'), "t42")
   T.assert_eq(popup.parse_hc_id('{"terminal":"mac/t12"}'), "mac/t12")
   T.assert_eq(popup.parse_hc_id("t99 started\n"), "t99")
   T.assert_eq(popup.parse_hc_id(""), nil)
 
   local script = popup.build_herdr_script({
-    done_fifo = "/tmp/d/done.fifo",
+    done_file = "/tmp/d/done",
     stdin_file = "/tmp/d/in.txt",
     stdout_file = "/tmp/d/out.txt",
     errlog = "/tmp/d/err.log",
     env_vars = { BAT_THEME = "moegi", KAK_PICK_FMT = "/nix/store/pick-fmt" },
     cmd_str = "fzf --ansi",
   })
-  T.assert_match(script, "done_fifo='/tmp/d/done%.fifo'")
+  T.assert_match(script, "done_file='/tmp/d/done'")
   T.assert_match(script, "export BAT_THEME='moegi'")
   T.assert_match(script, "export KAK_PICK_FMT='/nix/store/pick%-fmt'")
   T.assert_match(script, "fzf %-%-ansi <'/tmp/d/in%.txt' >'/tmp/d/out%.txt' 2>'/tmp/d/err%.log'")
+  T.assert_match(script, "mv %-f \"%$tmp\" \"%$done_file\"")
   T.assert_match(script, "trap 'finish' EXIT")
+end)
+
+local function write_exec(path, content)
+  local f = assert(io.open(path, "w"))
+  f:write(content)
+  f:close()
+  local rc, out = T.exec("chmod 700 " .. T.sh_quote(path))
+  T.assert_eq(rc, 0, "chmod failed: " .. out)
+end
+
+local function install_fake_herdr(tmp)
+  local bin = tmp .. "/bin"
+  T.exec("mkdir -p " .. T.sh_quote(bin))
+  write_exec(bin .. "/hc", [[
+#!/bin/sh
+log="${FAKE_HC_LOG:?}"
+printf '%s\n' "$*" >> "$log"
+case "$1" in
+  run)
+    script=""
+    prev=""
+    for a in "$@"; do
+      if [ "$prev" = "sh" ]; then script="$a"; break; fi
+      prev="$a"
+    done
+    if [ "${FAKE_RUN_NOW:-1}" = "1" ] && [ -n "$script" ]; then
+      sh "$script" >/dev/null 2>&1 &
+    fi
+    printf '{"address":"t99","agent":"sh","cwd":"%s","state":"live","turn":0}\n' "$PWD"
+    ;;
+  get)
+    if [ "${FAKE_GET_STATE:-live}" = "live" ]; then
+      printf '{"address":"t99","argv":["sh"],"state":"live"}\n'
+    else
+      printf '{"address":"t99","state":"finished","reason":"killed","signal":1}\n'
+    fi
+    ;;
+  kill|rm)
+    printf 'ok\n'
+    ;;
+  *)
+    printf 'ok\n'
+    ;;
+esac
+]])
+  write_exec(bin .. "/herdr-app", [[
+#!/bin/sh
+log="${FAKE_HC_LOG:?}"
+printf 'herdr-app %s\n' "$*" >> "$log"
+if [ "${FAKE_PEEK_FAIL:-0}" = "1" ]; then
+  printf 'no window\n' >&2
+  exit 1
+fi
+exit 0
+]])
+  write_exec(bin .. "/kak", [[
+#!/bin/sh
+if [ -n "${FAKE_KAK_LOG:-}" ]; then
+  cat >> "$FAKE_KAK_LOG"
+else
+  cat >/dev/null
+fi
+exit 0
+]])
+  write_exec(bin .. "/yazi", [[
+#!/bin/sh
+out=""
+for a in "$@"; do
+  case "$a" in
+    --chooser-file=*) out="${a#--chooser-file=}" ;;
+  esac
+done
+if [ -n "$out" ]; then
+  printf '%s\n' "${FAKE_YAZI_CHOICE:-/tmp/chosen.txt}" > "$out"
+fi
+exit 0
+]])
+  return bin
+end
+
+local function run_driver(tmp, name, body, extra_env)
+  local driver = tmp .. "/" .. name .. ".lua"
+  write_exec(driver, body)
+  local path = (os.getenv("PATH") or "")
+  local env_prefix = string.format(
+    "PATH=%s:%s FAKE_HC_LOG=%s %s",
+    T.sh_quote(tmp .. "/bin"),
+    T.sh_quote(path),
+    T.sh_quote(tmp .. "/hc.log"),
+    extra_env or ""
+  )
+  return T.exec(env_prefix .. " luajit " .. T.sh_quote(driver))
+end
+
+T.test("lua/popup: herdr popup captures stdin/stdout/env and removes terminal", function()
+  local tmp = T.mktemp_dir("kak-popup-ok")
+  install_fake_herdr(tmp)
+  T.exec("mkdir -p " .. T.sh_quote(tmp .. "/tmpdir"))
+  local driver = string.format([[
+package.path = %s
+local popup = require("popup")
+local cmd = [=[sh -c 'cat; printf "ENV:%%s:%%s:%%s:%%s:%%s\n" "$BAT_THEME" "$HOME" "$LANG" "$XDG_CONFIG_HOME" "$TMPDIR"']=]
+local rc, out, err = popup.run_herdr_app({
+  cwd = %s,
+  cmd_str = cmd,
+  stdin_data = "alpha\nbeta\n",
+  capture_stdout = true,
+  errlog = %s,
+  timeout = 5,
+  liveness_ms = 50,
+  poll_ms = 10,
+})
+io.write(string.format("RC=%%s\nERR=%%s\nOUT_START\n%%sOUT_END\n", tostring(rc), tostring(err), out or ""))
+]], T.sh_quote(ROOT .. "/.kak/lua/?.lua"), T.sh_quote(tmp), T.sh_quote(tmp .. "/pick.err.log"))
+
+  local extra = string.format(
+    "BAT_THEME=moegi HOME=%s LANG=en_US.UTF-8 XDG_CONFIG_HOME=%s TMPDIR=%s",
+    T.sh_quote(tmp .. "/home"),
+    T.sh_quote(tmp .. "/xdgcfg"),
+    T.sh_quote(tmp .. "/tmpdir")
+  )
+  local rc, out = run_driver(tmp, "ok_driver", driver, extra)
+  T.assert_eq(rc, 0, "driver failed: " .. out)
+  T.assert_match(out, "RC=0")
+  T.assert_match(out, "ERR=nil")
+  T.assert_match(out, "alpha\nbeta\nENV:moegi:" .. tmp:gsub("%-", "%%-") .. "/home:en_US%.UTF%-8:" .. tmp:gsub("%-", "%%-") .. "/xdgcfg:" .. tmp:gsub("%-", "%%-") .. "/tmpdir")
+  local hclog = T.read_file(tmp .. "/hc.log") or ""
+  T.assert_match(hclog, "run %-%-bg %-%-no%-parent %-%-no%-notify")
+  T.assert_match(hclog, "rm t99")
+  T.assert_true(not hclog:find("kill t99", 1, true), "normal exit must not kill terminal")
+  T.exec("rm -rf " .. T.sh_quote(tmp))
+end)
+
+T.test("lua/popup: herdr terminal.peek failure kills/removes terminal and returns error", function()
+  local tmp = T.mktemp_dir("kak-popup-fail")
+  install_fake_herdr(tmp)
+  local driver = string.format([[
+package.path = %s
+local popup = require("popup")
+local rc, out, err = popup.run_herdr_app({
+  cwd = %s,
+  cmd_str = "sleep 5",
+  capture_stdout = true,
+  errlog = %s,
+  timeout = 5,
+  liveness_ms = 50,
+  poll_ms = 10,
+})
+io.write(string.format("RC=%%s\nERR=%%s\n", tostring(rc), tostring(err)))
+]], T.sh_quote(ROOT .. "/.kak/lua/?.lua"), T.sh_quote(tmp), T.sh_quote(tmp .. "/pick.err.log"))
+
+  local rc, out = run_driver(tmp, "fail_driver", driver, "FAKE_PEEK_FAIL=1 FAKE_RUN_NOW=0")
+  T.assert_eq(rc, 0, "driver failed: " .. out)
+  T.assert_match(out, "RC=nil")
+  T.assert_match(out, "ERR=herdr%-app terminal%.peek failed: no window")
+  local hclog = T.read_file(tmp .. "/hc.log") or ""
+  T.assert_match(hclog, "kill t99")
+  T.assert_match(hclog, "rm t99")
+  T.exec("rm -rf " .. T.sh_quote(tmp))
+end)
+
+T.test("lua/popup: herdr killed terminal liveness check aborts without hanging", function()
+  local tmp = T.mktemp_dir("kak-popup-dead")
+  install_fake_herdr(tmp)
+  local driver = string.format([[
+package.path = %s
+local popup = require("popup")
+local rc, out, err = popup.run_herdr_app({
+  cwd = %s,
+  cmd_str = "sleep 5",
+  capture_stdout = true,
+  errlog = %s,
+  timeout = 5,
+  liveness_ms = 50,
+  poll_ms = 10,
+})
+io.write(string.format("RC=%%s\nERR=%%s\n", tostring(rc), tostring(err)))
+]], T.sh_quote(ROOT .. "/.kak/lua/?.lua"), T.sh_quote(tmp), T.sh_quote(tmp .. "/pick.err.log"))
+
+  local rc, out = run_driver(tmp, "dead_driver", driver, "FAKE_RUN_NOW=0 FAKE_GET_STATE=finished")
+  T.assert_eq(rc, 0, "driver failed: " .. out)
+  T.assert_match(out, "RC=nil")
+  T.assert_match(out, "ERR=herdr%-app popup terminal exited without reporting a result")
+  local hclog = T.read_file(tmp .. "/hc.log") or ""
+  T.assert_match(hclog, "kill t99")
+  T.assert_match(hclog, "rm t99")
+  T.exec("rm -rf " .. T.sh_quote(tmp))
+end)
+
+T.test("lua/yazi: herdr chooser-file result returns chosen files to Kakoune", function()
+  local tmp = T.mktemp_dir("kak-yazi-herdr")
+  install_fake_herdr(tmp)
+  local chosen = tmp .. "/chosen-file.txt"
+  local extra = string.format(
+    "TMUX= HC_TERMINAL_ID=t1 FAKE_KAK_LOG=%s FAKE_YAZI_CHOICE=%s HOME=%s XDG_STATE_HOME=%s TMPDIR=%s",
+    T.sh_quote(tmp .. "/kak.log"),
+    T.sh_quote(chosen),
+    T.sh_quote(tmp .. "/home"),
+    T.sh_quote(tmp .. "/state"),
+    T.sh_quote(tmp)
+  )
+  local path = (os.getenv("PATH") or "")
+  local cmd = string.format(
+    "PATH=%s:%s FAKE_HC_LOG=%s %s luajit %s fake-session fake-client %s",
+    T.sh_quote(tmp .. "/bin"),
+    T.sh_quote(path),
+    T.sh_quote(tmp .. "/hc.log"),
+    extra,
+    T.sh_quote(ROOT .. "/.kak/yazi"),
+    T.sh_quote(tmp)
+  )
+  local rc, out = T.exec(cmd)
+  T.assert_eq(rc, 0, "yazi launcher failed: " .. out)
+  local kaklog = T.read_file(tmp .. "/kak.log") or ""
+  T.assert_match(kaklog, "evaluate%-commands %-client 'fake%-client'")
+  T.assert_match(kaklog, "edit %-existing ''" .. chosen:gsub("%-", "%%-") .. "''")
+  local hclog = T.read_file(tmp .. "/hc.log") or ""
+  T.assert_match(hclog, "rm t99")
+  T.exec("rm -rf " .. T.sh_quote(tmp))
 end)
 
 return T.run("Unit & Contract Tests")

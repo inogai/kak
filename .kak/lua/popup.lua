@@ -9,15 +9,36 @@
 
 local M = {}
 
+local ok_ffi, ffi = pcall(require, "ffi")
+if ok_ffi then
+  pcall(ffi.cdef, "int usleep(unsigned int usec);")
+end
+
+local function sleep_ms(ms)
+  if ok_ffi then
+    ffi.C.usleep(ms * 1000)
+  else
+    os.execute(string.format("sleep %.3f", ms / 1000))
+  end
+end
+
 function M.sh_quote(s)
   return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
-function M.detect_backend(env_fn)
+function M.detect_backend(env_fn, tmux_socket_exists_fn)
   local getenv = env_fn or os.getenv
   local tmux = getenv("TMUX")
   if tmux and tmux ~= "" then
-    return "tmux"
+    local socket = tmux:match("^([^,]+)")
+    local exists = tmux_socket_exists_fn or function(path)
+      if not path or path == "" then return false end
+      local ok = os.execute("test -S " .. M.sh_quote(path) .. " >/dev/null 2>&1")
+      return ok == 0 or ok == true
+    end
+    if exists(socket) then
+      return "tmux"
+    end
   end
   local hc_id = getenv("HC_TERMINAL_ID")
   if hc_id and hc_id ~= "" then
@@ -28,8 +49,10 @@ end
 
 function M.parse_hc_id(raw)
   if not raw or raw == "" then return nil end
-  -- JSON format: {"id":"t7",...} or {"terminal":"t7",...}
-  local id = raw:match('"id"%s*:%s*"([^"]+)"')
+  -- actual `hc run --json` schema: {"address":"t5y","agent":"sh","state":"live"}
+  -- keep id/terminal fallbacks for older/hand-written payloads
+  local id = raw:match('"address"%s*:%s*"([^"]+)"')
+    or raw:match('"id"%s*:%s*"([^"]+)"')
     or raw:match('"terminal"%s*:%s*"([^"]+)"')
   if id and id ~= "" then return id end
   -- Plain-text fallback: first token on first non-empty line
@@ -44,6 +67,11 @@ end
 
 M.FORWARDED_ENV = {
   "PATH",
+  "HOME",
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "TMPDIR",
   "BAT_CACHE_DIR",
   "BAT_THEME",
   "COLORTERM",
@@ -53,6 +81,9 @@ M.FORWARDED_ENV = {
   "KAK_PICK_CFG",
   "YAZI_CONFIG_HOME",
   "XDG_STATE_HOME",
+  "XDG_CONFIG_HOME",
+  "XDG_CACHE_HOME",
+  "XDG_DATA_HOME",
 }
 
 function M.collect_env(names, env_fn)
@@ -72,13 +103,14 @@ end
 function M.build_herdr_script(opts)
   local lines = {
     "#!/bin/sh",
-    "done_fifo=" .. M.sh_quote(opts.done_fifo),
+    "done_file=" .. M.sh_quote(opts.done_file),
     "sent=0",
     "rc=1",
     "finish() {",
     "  if [ \"$sent\" -eq 0 ]; then",
     "    sent=1",
-    "    printf '%d\\n' \"$rc\" > \"$done_fifo\" 2>/dev/null || true",
+    "    tmp=\"$done_file.tmp.$$\"",
+    "    printf '%d\\n' \"$rc\" > \"$tmp\" 2>/dev/null && mv -f \"$tmp\" \"$done_file\" 2>/dev/null || true",
     "  fi",
     "}",
     "trap 'rc=130; finish; exit 130' INT TERM HUP",
@@ -122,6 +154,57 @@ local function has_cmd(name)
   return ok == 0 or ok == true
 end
 
+local function run_quiet(cmd)
+  local ok = os.execute(cmd .. " >/dev/null 2>&1")
+  return ok == 0 or ok == true
+end
+
+local function read_file(path)
+  local f = io.open(path, "rb")
+  if not f then return nil end
+  local data = f:read("*a")
+  f:close()
+  return data
+end
+
+local function trim(s)
+  return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function cleanup_terminal(hc_bin, term_id, kill_first)
+  if kill_first then
+    run_quiet(M.sh_quote(hc_bin) .. " kill " .. M.sh_quote(term_id))
+  end
+  -- hc rm only removes finished terminals; the EXIT trap may have just written
+  -- the done file while the shell is still exiting.
+  for _ = 1, 20 do
+    if run_quiet(M.sh_quote(hc_bin) .. " rm " .. M.sh_quote(term_id)) then
+      return
+    end
+    sleep_ms(50)
+  end
+end
+
+local function terminal_is_live(hc_bin, term_id)
+  local p = io.popen(
+    M.sh_quote(hc_bin) .. " get --json " .. M.sh_quote(term_id) .. " 2>/dev/null",
+    "r"
+  )
+  if not p then return false end
+  local out = p:read("*a") or ""
+  p:close()
+  if out == "" or out:find('"error"', 1, true) then return false end
+  local state = out:match('"state"%s*:%s*"([^"]+)"')
+  if state then
+    return state ~= "finished" and state ~= "exited" and state ~= "dead"
+  end
+  return true
+end
+
+local function remove_dir(dir)
+  run_quiet("rm -rf " .. M.sh_quote(dir))
+end
+
 function M.run_herdr_app(opts)
   local hc_bin = has_cmd("hc") and "hc" or (has_cmd("herdr-core") and "herdr-core" or nil)
   if not hc_bin then
@@ -140,16 +223,10 @@ function M.run_herdr_app(opts)
   end
   os.execute("chmod 700 " .. M.sh_quote(dir))
 
-  local done_fifo = dir .. "/done.fifo"
+  local done_file = dir .. "/done"
   local script_path = dir .. "/run.sh"
   local stdin_file = opts.stdin_data ~= nil and (dir .. "/in.txt") or nil
   local stdout_file = opts.capture_stdout and (dir .. "/out.txt") or nil
-
-  local mk_ok = os.execute("mkfifo " .. M.sh_quote(done_fifo))
-  if mk_ok ~= 0 and mk_ok ~= true then
-    os.execute("rm -rf " .. M.sh_quote(dir))
-    return nil, nil, "failed to create popup fifo"
-  end
 
   if stdin_file then
     local f = io.open(stdin_file, "wb")
@@ -161,7 +238,7 @@ function M.run_herdr_app(opts)
 
   local env_vars = opts.env_vars or M.collect_env()
   local script = M.build_herdr_script({
-    done_fifo = done_fifo,
+    done_file = done_file,
     stdin_file = stdin_file,
     stdout_file = stdout_file,
     errlog = opts.errlog,
@@ -170,7 +247,7 @@ function M.run_herdr_app(opts)
   })
   local sf = io.open(script_path, "wb")
   if not sf then
-    os.execute("rm -rf " .. M.sh_quote(dir))
+    remove_dir(dir)
     return nil, nil, "failed to write popup script"
   end
   sf:write(script)
@@ -179,7 +256,7 @@ function M.run_herdr_app(opts)
 
   local cwd = opts.cwd or os.getenv("PWD") or "."
   local spawn_cmd = string.format(
-    "%s run --bg --rm --no-parent --no-notify --cwd %s --json -- sh %s 2>%s",
+    "%s run --bg --no-parent --no-notify --cwd %s --json -- sh %s 2>%s",
     hc_bin,
     M.sh_quote(cwd),
     M.sh_quote(script_path),
@@ -191,36 +268,73 @@ function M.run_herdr_app(opts)
 
   local term_id = M.parse_hc_id(spawn_out)
   if not term_id then
-    os.execute("rm -rf " .. M.sh_quote(dir))
-    return nil, nil, "hc run failed to start popup terminal"
+    remove_dir(dir)
+    local detail = trim(spawn_out)
+    if detail ~= "" then detail = ": " .. detail end
+    return nil, nil, "hc run failed to start popup terminal" .. detail
   end
 
   -- Float the spawned terminal over the current herdr-app tab
-  os.execute(string.format(
-    "herdr-app do terminal.peek --terminal %s >>%s 2>&1",
+  local peek_log = dir .. "/peek.log"
+  local peek_cmd = string.format(
+    "herdr-app do terminal.peek --terminal %s >%s 2>&1",
     M.sh_quote(term_id),
-    M.sh_quote(opts.errlog or "/dev/null")
-  ))
+    M.sh_quote(peek_log)
+  )
+  local peek_ok = os.execute(peek_cmd)
+  if not (peek_ok == 0 or peek_ok == true) then
+    local detail = trim(read_file(peek_log) or "")
+    cleanup_terminal(hc_bin, term_id, true)
+    remove_dir(dir)
+    if detail == "" then
+      return nil, nil, "herdr-app terminal.peek failed"
+    end
+    return nil, nil, "herdr-app terminal.peek failed: " .. detail
+  end
 
-  -- Block cleanly until the popup command exits and signals done.fifo
-  local rc = 1
-  local rf = io.open(done_fifo, "r")
-  if rf then
-    local line = rf:read("*l")
-    rf:close()
-    rc = tonumber(line) or 1
+  -- Wait for the script's exit-status handoff, checking liveness so a killed
+  -- terminal cannot leave the picker waiting forever.
+  local timeout_ms = (opts.timeout or 1800) * 1000
+  local liveness_ms = opts.liveness_ms or 500
+  local poll_ms = opts.poll_ms or 50
+  local elapsed = 0
+  local next_liveness = liveness_ms
+  local rc = nil
+  while true do
+    local done = read_file(done_file)
+    if done and done ~= "" then
+      rc = tonumber(done:match("-?%d+")) or 1
+      break
+    end
+    if elapsed >= timeout_ms then
+      cleanup_terminal(hc_bin, term_id, true)
+      remove_dir(dir)
+      return nil, nil, "herdr-app popup timed out"
+    end
+    if elapsed >= next_liveness then
+      if not terminal_is_live(hc_bin, term_id) then
+        done = read_file(done_file)
+        if done and done ~= "" then
+          rc = tonumber(done:match("-?%d+")) or 1
+          break
+        end
+        cleanup_terminal(hc_bin, term_id, true)
+        remove_dir(dir)
+        return nil, nil, "herdr-app popup terminal exited without reporting a result"
+      end
+      next_liveness = next_liveness + liveness_ms
+    end
+    sleep_ms(poll_ms)
+    elapsed = elapsed + poll_ms
   end
 
   local out = ""
   if stdout_file then
-    local of = io.open(stdout_file, "rb")
-    if of then
-      out = of:read("*a") or ""
-      of:close()
-    end
+    out = read_file(stdout_file) or ""
   end
 
-  os.execute("rm -rf " .. M.sh_quote(dir))
+  cleanup_terminal(hc_bin, term_id, false)
+  remove_dir(dir)
   return rc, out, nil
 end
 
