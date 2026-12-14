@@ -256,7 +256,7 @@ function M.run_herdr_app(opts)
 
   local cwd = opts.cwd or os.getenv("PWD") or "."
   local spawn_cmd = string.format(
-    "%s run --bg --no-parent --no-notify --cwd %s --json -- sh %s 2>%s",
+    "%s run --bg --no-notify --cwd %s --json -- sh %s 2>%s",
     hc_bin,
     M.sh_quote(cwd),
     M.sh_quote(script_path),
@@ -274,22 +274,40 @@ function M.run_herdr_app(opts)
     return nil, nil, "hc run failed to start popup terminal" .. detail
   end
 
-  -- Float the spawned terminal over the current herdr-app tab
+  -- Float the spawned terminal over the current herdr-app tab.
+  -- herdr-app discovers new hc child terminals asynchronously (~200-250ms),
+  -- so retry briefly on "no running terminal" before giving up.
   local peek_log = dir .. "/peek.log"
   local peek_cmd = string.format(
     "herdr-app do terminal.peek --terminal %s >%s 2>&1",
     M.sh_quote(term_id),
     M.sh_quote(peek_log)
   )
-  local peek_ok = os.execute(peek_cmd)
-  if not (peek_ok == 0 or peek_ok == true) then
-    local detail = trim(read_file(peek_log) or "")
+  local peek_ok = false
+  local peek_detail = ""
+  local peek_retry_ms = opts.peek_retry_ms or 30
+  local peek_max_attempts = opts.peek_max_attempts or 50
+  for attempt = 1, peek_max_attempts do
+    local ok = os.execute(peek_cmd)
+    if ok == 0 or ok == true then
+      peek_ok = true
+      break
+    end
+    peek_detail = trim(read_file(peek_log) or "")
+    if not peek_detail:find("no running terminal", 1, true) then
+      break
+    end
+    if attempt < peek_max_attempts then
+      sleep_ms(peek_retry_ms)
+    end
+  end
+  if not peek_ok then
     cleanup_terminal(hc_bin, term_id, true)
     remove_dir(dir)
-    if detail == "" then
+    if peek_detail == "" then
       return nil, nil, "herdr-app terminal.peek failed"
     end
-    return nil, nil, "herdr-app terminal.peek failed: " .. detail
+    return nil, nil, "herdr-app terminal.peek failed: " .. peek_detail
   end
 
   -- Wait for the script's exit-status handoff, checking liveness so a killed

@@ -502,7 +502,7 @@ io.write(string.format("RC=%%s\nERR=%%s\nOUT_START\n%%sOUT_END\n", tostring(rc),
   T.assert_match(out, "ERR=nil")
   T.assert_match(out, "alpha\nbeta\nENV:moegi:" .. tmp:gsub("%-", "%%-") .. "/home:en_US%.UTF%-8:" .. tmp:gsub("%-", "%%-") .. "/xdgcfg:" .. tmp:gsub("%-", "%%-") .. "/tmpdir")
   local hclog = T.read_file(tmp .. "/hc.log") or ""
-  T.assert_match(hclog, "run %-%-bg %-%-no%-parent %-%-no%-notify")
+  T.assert_match(hclog, "run %-%-bg %-%-no%-notify")
   T.assert_match(hclog, "rm t99")
   T.assert_true(not hclog:find("kill t99", 1, true), "normal exit must not kill terminal")
   T.exec("rm -rf " .. T.sh_quote(tmp))
