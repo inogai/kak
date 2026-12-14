@@ -114,7 +114,6 @@ path = "%s"
             kakoune
             kakoune-lsp
             (ktsPkg pkgs)
-            tmux
             fzf
             fd
             ripgrep
@@ -136,8 +135,7 @@ path = "%s"
               kak_cfg="${defaultKakConfig}"
             fi
 
-            mkdir -p "$state_dir/xdg/state" "$state_dir/tmux"
-            chmod 700 "$state_dir/tmux"
+            mkdir -p "$state_dir/xdg/state"
 
             export XDG_STATE_HOME="$state_dir/xdg/state"
             export KAKOUNE_CONFIG_DIR="$kak_cfg"
@@ -147,44 +145,7 @@ path = "%s"
             export BAT_THEME="moegi"
             export COLORTERM="''${COLORTERM:-truecolor}"
 
-            # Direct passthrough for non-interactive / server-control Kakoune flags
-            is_client=0
-            for arg in "$@"; do
-              case "$arg" in
-                -l|-p|-d|-clear|-f|-version|-help)
-                  exec "${pkgs.kakoune}/bin/kak" "$@"
-                  ;;
-                -c|-C)
-                  is_client=1
-                  ;;
-              esac
-            done
-
-            cat > "$state_dir/tmux/tmux.conf" <<'EOF'
-            set -g default-terminal "tmux-256color"
-            set -as terminal-features ",*:RGB"
-            set -as terminal-features ",*:usstyle"
-            set -g allow-passthrough all
-            set -g escape-time 0
-            set -g status off
-            set -g popup-style "bg=#181818"
-            set -g popup-border-style "fg=#181818,bg=#181818"
-            set -g pane-border-style "fg=#444444,bg=#181818"
-            set -g pane-active-border-style "fg=#444444,bg=#181818"
-            set -g pane-border-status top-floating
-            set -g pane-border-format " #[fg=#9d9d9d]#{pane_title}#[default] "
-            EOF
-
-            read -r pwd_hash _ < <(printf '%s' "$PWD" | cksum)
-            sock_path="/tmp/kak-try-''${UID:-$(id -u)}-$pwd_hash.sock"
-
-            if [ "$is_client" -eq 1 ]; then
-              sess_name="kak-$pwd_hash-$$"
-              exec tmux -S "$sock_path" -f "$state_dir/tmux/tmux.conf" new-session -s "$sess_name" -- "${pkgs.kakoune}/bin/kak" "$@"
-            fi
-
-            sess_name="kak-$pwd_hash"
-            exec tmux -S "$sock_path" -f "$state_dir/tmux/tmux.conf" new-session -A -s "$sess_name" -- "${pkgs.kakoune}/bin/kak" "$@"
+            exec "${pkgs.kakoune}/bin/kak" "$@"
           '';
         };
 

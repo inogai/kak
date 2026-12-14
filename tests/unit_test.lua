@@ -338,4 +338,35 @@ T.test("lua/session: saves real buffers, preserves active file, ignores scratch,
   T.exec("rm -rf " .. T.sh_quote(tmp))
 end)
 
+T.test("lua/popup: detects tmux > herdr-app > nil, parses hc IDs, and builds herdr wrapper script", function()
+  local popup = require("popup")
+  local function env(tbl)
+    return function(k) return tbl[k] end
+  end
+
+  T.assert_eq(popup.detect_backend(env({ TMUX = "/tmp/tmux-501/default,123,0", HC_TERMINAL_ID = "t7" })), "tmux")
+  T.assert_eq(popup.detect_backend(env({ TMUX = "", HC_TERMINAL_ID = "t7" })), "herdr-app")
+  T.assert_eq(popup.detect_backend(env({ HC_TERMINAL_ID = "vps/t9" })), "herdr-app")
+  T.assert_eq(popup.detect_backend(env({})), nil)
+
+  T.assert_eq(popup.parse_hc_id('{"id":"t42","status":"running"}\n'), "t42")
+  T.assert_eq(popup.parse_hc_id('{"terminal":"mac/t12"}'), "mac/t12")
+  T.assert_eq(popup.parse_hc_id("t99 started\n"), "t99")
+  T.assert_eq(popup.parse_hc_id(""), nil)
+
+  local script = popup.build_herdr_script({
+    done_fifo = "/tmp/d/done.fifo",
+    stdin_file = "/tmp/d/in.txt",
+    stdout_file = "/tmp/d/out.txt",
+    errlog = "/tmp/d/err.log",
+    env_vars = { BAT_THEME = "moegi", KAK_PICK_FMT = "/nix/store/pick-fmt" },
+    cmd_str = "fzf --ansi",
+  })
+  T.assert_match(script, "done_fifo='/tmp/d/done%.fifo'")
+  T.assert_match(script, "export BAT_THEME='moegi'")
+  T.assert_match(script, "export KAK_PICK_FMT='/nix/store/pick%-fmt'")
+  T.assert_match(script, "fzf %-%-ansi <'/tmp/d/in%.txt' >'/tmp/d/out%.txt' 2>'/tmp/d/err%.log'")
+  T.assert_match(script, "trap 'finish' EXIT")
+end)
+
 return T.run("Unit & Contract Tests")

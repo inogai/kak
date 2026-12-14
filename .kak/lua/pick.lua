@@ -99,19 +99,46 @@ end
 
 local FZF_COLORS = "bg:#181818,fg:#cccccc,bg+:#333333,fg+:#dddddd:bold,gutter:#181818,preview-bg:#181818,border:#444444,preview-border:#444444,separator:#444444,hl:#66b395,hl+:#66b395:bold:underline,label:#9d9d9d,header:#9d9d9d,info:#777777,pointer:#ff8787,prompt:#ff8787,marker:#66b395,spinner:#ff8787"
 
+local script_dir = debug.getinfo(1, "S").source:match("^@(.+)/[^/]+$") or "."
+local popup = (function()
+  local ok, mod = pcall(dofile, script_dir .. "/popup.lua")
+  if ok then return mod end
+  return dofile(script_dir .. "/lua/popup.lua")
+end)()
+
+local function send_kak(session, payload)
+  local kak_pipe = io.popen("kak -p " .. M.sh_quote(session), "w")
+  if kak_pipe then
+    kak_pipe:write(payload)
+    kak_pipe:close()
+  end
+end
+
 local function run_cli(args)
   local session, client, title, action = args[1], args[2], args[3], args[4]
   if not (session and client and title and action) then
     os.exit(2)
   end
 
+  local backend = popup.detect_backend()
+  if not backend then
+    send_kak(session, M.format_client_eval(client, "echo -markup '{Error}picker popup requires tmux or herdr-app'"))
+    os.exit(0)
+  end
+
   local state_dir = default_state_dir()
   os.execute("mkdir -p " .. M.sh_quote(state_dir))
+  local errlog = state_dir .. "/pick.err.log"
 
   local fzf_args = {
     "FZF_DEFAULT_OPTS=''",
     "fzf",
-    "--tmux", "80%,75%",
+  }
+  if backend == "tmux" then
+    fzf_args[#fzf_args + 1] = "--tmux"
+    fzf_args[#fzf_args + 1] = "80%,75%"
+  end
+  local common_flags = {
     "--ansi",
     "--print-query",
     "--highlight-line",
@@ -125,21 +152,43 @@ local function run_cli(args)
     "--preview-window='right,55%,border-line'",
     "--color=" .. M.sh_quote(FZF_COLORS),
   }
+  for i = 1, #common_flags do
+    fzf_args[#fzf_args + 1] = common_flags[i]
+  end
   for i = 5, #args do
     fzf_args[#fzf_args + 1] = M.sh_quote(args[i])
   end
-  fzf_args[#fzf_args + 1] = "2>" .. M.sh_quote(state_dir .. "/pick.err.log")
 
-  -- LuaJIT io.popen():close() always returns true, so capture fzf's real exit status via sentinel
-  local sentinel = "__KAK_PICK_RC__:"
-  local shell_cmd = table.concat(fzf_args, " ") .. "; printf '\\n" .. sentinel .. "%d' $?"
-  local p = io.popen(shell_cmd, "r")
-  if not p then os.exit(0) end
-  local raw = p:read("*a") or ""
-  p:close()
+  local out, rc
+  if backend == "tmux" then
+    fzf_args[#fzf_args + 1] = "2>" .. M.sh_quote(errlog)
+    -- LuaJIT io.popen():close() always returns true, so capture fzf's real exit status via sentinel
+    local sentinel = "__KAK_PICK_RC__:"
+    local shell_cmd = table.concat(fzf_args, " ") .. "; printf '\\n" .. sentinel .. "%d' $?"
+    local p = io.popen(shell_cmd, "r")
+    if not p then os.exit(0) end
+    local raw = p:read("*a") or ""
+    p:close()
 
-  local out, rc_str = raw:match("^(.*)\n__KAK_PICK_RC__:(%d+)$")
-  local rc = tonumber(rc_str) or 1
+    local rc_str
+    out, rc_str = raw:match("^(.*)\n__KAK_PICK_RC__:(%d+)$")
+    rc = tonumber(rc_str) or 1
+  else
+    local stdin_data = io.stdin:read("*a") or ""
+    local err
+    rc, out, err = popup.run_herdr_app({
+      cwd = os.getenv("PWD") or ".",
+      cmd_str = table.concat(fzf_args, " "),
+      stdin_data = stdin_data,
+      capture_stdout = true,
+      errlog = errlog,
+    })
+    if err then
+      send_kak(session, M.format_client_eval(client, "echo -markup '{Error}" .. M.escape_kak(err) .. "'"))
+      os.exit(0)
+    end
+  end
+
   if rc ~= 0 or not out or out == "" then os.exit(0) end
 
   local query, selected = M.parse_fzf_output(out)
@@ -152,11 +201,7 @@ local function run_cli(args)
   local cmd = M.build_cmd(action, selected)
   if not cmd then os.exit(0) end
 
-  local kak_pipe = io.popen("kak -p " .. M.sh_quote(session), "w")
-  if kak_pipe then
-    kak_pipe:write(M.format_client_eval(client, cmd))
-    kak_pipe:close()
-  end
+  send_kak(session, M.format_client_eval(client, cmd))
 end
 
 if not pcall(debug.getlocal, 4, 1) then
