@@ -15,17 +15,10 @@ local SIGN_DEL = "{GitGutterDelete}▁"
 local SIGN_PAD = "{LineNumbers} "
 local MAX_BUF_BYTES = 200000
 
-local function sh_quote(s)
-  return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
-end
-
-local function escape_kak(s)
-  return (tostring(s):gsub("'", "''"))
-end
-
-local function kak_quote(s)
-  return "'" .. escape_kak(s) .. "'"
-end
+local script_dir = debug.getinfo(1, "S").source:match("^@(.+)/[^/]+$") or "."
+local kak = dofile(script_dir .. "/kak.lua")
+local sh_quote = kak.sh_quote
+local kak_quote = kak.kak_quote
 
 --- Parse `git diff -U0` output into Kakoune line-specs flags and sorted hunk start lines.
 ---@param diff_text string
@@ -221,11 +214,7 @@ if arg and arg[0] and arg[0]:match("git_gutter%.lua$") then
     local diff = run_git_diff_live(filepath, buf)
     local flags, hunks = M.parse_diff(diff)
     local payload = M.format_kak_update(ts, flags, hunks)
-    local p = io.popen("kak -p " .. sh_quote(session), "w")
-    if p then
-      p:write(string.format("evaluate-commands -buffer '%s' '%s'\n", escape_kak(bufname), escape_kak(payload)))
-      p:close()
-    end
+    kak.send_buffer_async(session, bufname, payload)
   elseif mode == "update-env" then
     local ts = arg[2] or "0"
     local filepath = arg[3] or ""

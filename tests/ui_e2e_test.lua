@@ -601,6 +601,11 @@ T.test("UI: dashboard opens on empty start, s restores session, and n starts a n
   local saved_file = proj .. "/hello.c"
   local sf = assert(io.open(saved_file, "w"))
   sf:write("int x = 42;\n")
+  -- Large indented file reproduces the synchronous indent-update deadlock:
+  -- indent.lua's `kak -p` payload exceeds the command FIFO pipe buffer.
+  for _ = 1, 600 do
+    sf:write("        int y = 1;\n")
+  end
   sf:close()
 
   -- Pre-seed a saved session for proj
