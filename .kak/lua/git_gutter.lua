@@ -106,6 +106,40 @@ function M.prev_hunk(hunks, cur_line)
   return hunks[#hunks]
 end
 
+--- Build Kakoune command for native `object` mode ([h / ]h / {h / }h / <a-i>h / <a-a>h).
+function M.object_cmd(hunks, cur_line, obj_flags)
+  if not hunks or #hunks == 0 then
+    return "echo -markup '{Information}No git hunks in buffer'\n"
+  end
+  local flags = {}
+  for tok in tostring(obj_flags or ""):gmatch("[^|]+") do
+    flags[tok] = true
+  end
+  if flags.to_begin then
+    local target = M.prev_hunk(hunks, cur_line)
+    if flags.extend then
+      return string.format("execute-keys '%dG'\n", target)
+    end
+    return string.format("execute-keys '%dg'\n", target)
+  elseif flags.to_end then
+    local target = M.next_hunk(hunks, cur_line)
+    if flags.extend then
+      return string.format("execute-keys '%dG'\n", target)
+    end
+    return string.format("execute-keys '%dg'\n", target)
+  end
+  -- <a-i>h / <a-a>h: select the current hunk line if on one, else nearest previous/first hunk
+  local target = hunks[1]
+  for i = 1, #hunks do
+    if hunks[i] <= cur_line then
+      target = hunks[i]
+    else
+      break
+    end
+  end
+  return string.format("execute-keys '%dgx'\n", target)
+end
+
 --- Format Kakoune commands to apply git_gutter_ts, git_gutter_flags, and git_gutter_hunks.
 --- Always keeps a 1-column placeholder on line 1 when line 1 has no sign so the
 --- flag-lines gutter width stays permanently locked (zero horizontal jumping).
@@ -241,6 +275,15 @@ if arg and arg[0] and arg[0]:match("git_gutter%.lua$") then
     else
       io.write("echo -markup '{Information}No git hunks in buffer'\n")
     end
+  elseif mode == "object" then
+    local cur = tonumber(arg[2]) or 1
+    local obj_flags = arg[3] or ""
+    local hunks = {}
+    for i = 4, #arg do
+      local n = tonumber(arg[i])
+      if n then hunks[#hunks + 1] = n end
+    end
+    io.write(M.object_cmd(hunks, cur, obj_flags))
   end
 end
 

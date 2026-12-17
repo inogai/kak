@@ -107,17 +107,6 @@ hook -group auto-pairs global InsertDelete "'"  %@ try %! execute-keys -draft %^
 map global goto c '<esc>: comment-line<ret>' -docstring 'comment line'
 map global goto C '<esc>: comment-block<ret>' -docstring 'comment block'
 
-# Bracket navigation modes ([ / ])
-try %{ declare-user-mode bracket-prev }
-try %{ declare-user-mode bracket-next }
-map global normal '[' ': enter-user-mode bracket-prev<ret>' -docstring 'previous...'
-map global normal ']' ': enter-user-mode bracket-next<ret>' -docstring 'next...'
-
-map global bracket-prev b ': buffer-previous<ret>' -docstring 'previous buffer'
-map global bracket-next b ': buffer-next<ret>' -docstring 'next buffer'
-map global bracket-prev d ': lsp-find-error --previous<ret>' -docstring 'previous diagnostic'
-map global bracket-next d ': lsp-find-error<ret>' -docstring 'next diagnostic'
-
 # Quick save & buffer close
 map global user w ': write<ret>' -docstring 'save buffer'
 map global user q ': delete-buffer<ret>' -docstring 'close buffer'

@@ -234,6 +234,14 @@ T.test("lua/git_gutter: parses add/change/delete hunks and handles [h / ]h wrap-
   T.assert_eq(gg.prev_hunk(hunks, 1), 11)
   T.assert_eq(gg.prev_hunk({}, 1), nil)
 
+  -- native object mode ([h / ]h / {h / }h / <a-i>h)
+  T.assert_eq(gg.object_cmd(hunks, 4, "to_begin"), "execute-keys '1g'\n")
+  T.assert_eq(gg.object_cmd(hunks, 4, "to_begin|extend"), "execute-keys '1G'\n")
+  T.assert_eq(gg.object_cmd(hunks, 4, "to_end"), "execute-keys '11g'\n")
+  T.assert_eq(gg.object_cmd(hunks, 4, "to_end|extend"), "execute-keys '11G'\n")
+  T.assert_eq(gg.object_cmd(hunks, 6, "inner"), "execute-keys '4gx'\n")
+  T.assert_match(gg.object_cmd({}, 1, "to_end"), "No git hunks")
+
   -- Kakoune command formatting (line 1 has delete sign -> no duplicate placeholder)
   local cmd = gg.format_kak_update(42, flags, hunks)
   T.assert_match(cmd, "set%-option buffer git_gutter_ts 42")

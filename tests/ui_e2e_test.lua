@@ -405,13 +405,13 @@ T.test("UI: editing ergonomics (gc comment, <space>w save, [ / ] bracket mode)",
     end)
     T.assert_true(saved, "expected gc + <space>w to comment and save sample.go; got: " .. tostring(T.read_file(s.sample)))
 
-    -- '[' opens bracket-prev user-mode cleanly and Escape exits
+    -- '[' opens native Kakoune object menu (including LSP diagnostics & git hunk) and Escape exits
     s.send("'['")
     local mode_ok, screen = T.wait_until(1.5, 0.05, function()
       local sc = s.capture()
-      return sc:find("previous buffer") ~= nil or sc:find("bracket%-prev") ~= nil, sc
+      return sc:find("git hunk", 1, true) ~= nil and sc:find("LSP errors and warnings", 1, true) ~= nil, sc
     end)
-    T.assert_true(mode_ok, "expected '[' to open bracket-prev mode; screen:\n" .. tostring(screen))
+    T.assert_true(mode_ok, "expected '[' to open native object menu with git hunk and LSP diagnostics; screen:\n" .. tostring(screen))
     s.send("Escape")
     T.sleep(0.1)
 

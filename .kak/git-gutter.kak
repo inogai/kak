@@ -49,10 +49,13 @@ define-command -override git-gutter-prev -docstring 'Jump to previous git hunk' 
   }
 }
 
-# Register [h / ]h inside editing.kak's bracket navigation modes
-try %{ declare-user-mode bracket-prev }
-try %{ declare-user-mode bracket-next }
-map global bracket-prev h ': git-gutter-prev<ret>' -docstring 'previous git hunk'
-map global bracket-next h ': git-gutter-next<ret>' -docstring 'next git hunk'
+define-command -override -hidden git-gutter-object %{
+  evaluate-commands %sh{
+    exec luajit "$kak_config/lua/git_gutter.lua" object "$kak_cursor_line" "$kak_object_flags" $kak_opt_git_gutter_hunks
+  }
+}
+
+# Register h as a native Kakoune object ([h / ]h / {h / }h / <a-i>h / <a-a>h)
+map global object h '<a-semicolon>git-gutter-object<ret>' -docstring 'git hunk'
 
 try git-gutter-update-force
