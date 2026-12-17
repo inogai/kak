@@ -693,15 +693,19 @@ T.test("UI: indent guides stay gray (#383838) inside multiline strings", functio
     lf:close()
     s.send("':' 'edit " .. lua_file .. "' Enter")
 
+    local function strip_ansi(str)
+      return (str:gsub("\27%[[0-9;:]*m", ""))
+    end
     local ok, ansi = T.wait_until(3.5, 0.1, function()
       local a = s.capture_ansi()
-      return a:find("▏", 1, true) ~= nil and a:find("line inside string", 1, true) ~= nil, a
+      local plain = strip_ansi(a)
+      return plain:find("▏", 1, true) ~= nil and plain:find("line inside string", 1, true) ~= nil, a
     end)
     T.assert_true(ok, "multiline Lua string did not render indent guides; ansi:\n" .. tostring(ansi))
     -- Whitespace is rgb:383838+f -> 38;2;56;56;56, must NOT be string green (38;2;116;204;170)
     local guide_line = nil
     for line in ansi:gmatch("[^\n]+") do
-      if line:find("line inside string", 1, true) then
+      if strip_ansi(line):find("line inside string", 1, true) then
         guide_line = line
         break
       end
@@ -728,7 +732,7 @@ T.test("UI: markdown smart newline continues bullets, numbers, checkboxes, and e
     T.sleep(0.25)
     s.send("':' 'w' Enter")
 
-    local expected = "- a\n- b\n\n1. first\n2. second\n\n- [x] done\n- [ ] next\n\n"
+    local expected = "- a\n- b\n\n1. first\n2. second\n\n- [x] done\n- [ ] next\n\n\n"
     local ok, raw = T.wait_until(2.5, 0.05, function()
       local c = T.read_file(md_file) or ""
       return c == expected, c

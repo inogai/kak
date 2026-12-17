@@ -8,6 +8,7 @@ define-command -override -hidden markdown-smart-newline %{
     evaluate-commands -draft -itersel %{
       execute-keys 'kx'
       evaluate-commands %sh{
+        : "${kak_selection:-}"
         luajit "$kak_config/lua/markdown.lua"
       }
     }

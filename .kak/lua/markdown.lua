@@ -80,7 +80,7 @@ end
 function M.format_kak(prev_line)
   local action, text = M.next_list_action(prev_line)
   if action == "clear" then
-    return "execute-keys '<a-d>'\n"
+    return "execute-keys 'H<a-d>'\n"
   elseif action == "insert" and text then
     return "evaluate-commands -save-regs '\"' %{\n"
       .. "  set-register dquote " .. kak.kak_quote(text) .. "\n"
