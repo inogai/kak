@@ -8,15 +8,16 @@ add-highlighter -override global/indent-guides replace-ranges indent_guides
 
 define-command -override -hidden indent-update %{
   evaluate-commands %sh{
-    case "$kak_bufname" in \*.*\*) exit 0 ;; esac
+    case "$kak_bufname" in \**\*) exit 0 ;; esac
     [ "$kak_opt_indent_ts" = "$kak_timestamp" ] && exit 0
     echo "indent-update-run"
   }
 }
 
 define-command -override -hidden indent-update-run %{
-  evaluate-commands -draft %{
-    execute-keys '%<a-|>luajit "$kak_config/lua/indent.lua" --kak "$kak_session" "$kak_bufname" "$kak_timestamp" "${kak_opt_indentwidth:-4}"<ret>'
+  evaluate-commands %sh{
+    case "$kak_bufname" in \**\*) exit 0 ;; esac
+    echo 'evaluate-commands -draft %{ execute-keys '\''%<a-|>luajit "$kak_config/lua/indent.lua" --kak "$kak_session" "$kak_bufname" "$kak_timestamp" "${kak_opt_indentwidth:-4}"<ret>'\'' }'
   }
 }
 

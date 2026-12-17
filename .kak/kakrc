@@ -7,6 +7,7 @@ hook -group line-numbers global WinCreate .* %{
 source "%val{config}/rainbow.kak"
 source "%val{config}/indent.kak"
 source "%val{config}/editing.kak"
+source "%val{config}/markdown.kak"
 source "%val{config}/git-gutter.kak"
 source "%val{config}/dashboard.kak"
 try %{ declare-option -hidden str mode_label "NOR" }

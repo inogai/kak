@@ -6,7 +6,7 @@ add-highlighter -override global/rainbow ranges rainbow_ranges
 
 define-command -override -hidden rainbow-update %{
   evaluate-commands %sh{
-    case "$kak_bufname" in \*.*\*) exit 0 ;; esac
+    case "$kak_bufname" in \**\*) exit 0 ;; esac
     [ "$kak_opt_rainbow_ts" = "$kak_timestamp" ] && exit 0
     echo "rainbow-update-run"
   }

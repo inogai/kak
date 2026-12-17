@@ -669,6 +669,8 @@ T.test("UI: dashboard opens on empty start, s restores session, and n starts a n
     if not ok then
       error("dashboard did not render expected shortcuts; screen:\n" .. tostring(screen), 0)
     end
+    -- Dashboard must never show indent guides
+    T.assert_true(screen:find("▏", 1, true) == nil, "dashboard should not render indent guides; screen:\n" .. tostring(screen))
 
     -- Single keystroke 's' restores saved session (hello.c) and closes *dashboard*
     tmux("send-keys -t kak s")
@@ -681,6 +683,58 @@ T.test("UI: dashboard opens on empty start, s restores session, and n starts a n
 
   cleanup()
   if not run_ok then error(run_err, 0) end
+end)
+
+T.test("UI: indent guides stay gray (#383838) inside multiline strings", function()
+  with_kak_session(function(s)
+    local lua_file = s.tmp .. "/proj/ml.lua"
+    local lf = assert(io.open(lua_file, "w"))
+    lf:write("local s = [[\n  line inside string\n    deeper line\n]]\n")
+    lf:close()
+    s.send("':' 'edit " .. lua_file .. "' Enter")
+
+    local ok, ansi = T.wait_until(3.5, 0.1, function()
+      local a = s.capture_ansi()
+      return a:find("▏", 1, true) ~= nil and a:find("line inside string", 1, true) ~= nil, a
+    end)
+    T.assert_true(ok, "multiline Lua string did not render indent guides; ansi:\n" .. tostring(ansi))
+    -- Whitespace is rgb:383838+f -> 38;2;56;56;56, must NOT be string green (38;2;116;204;170)
+    local guide_line = nil
+    for line in ansi:gmatch("[^\n]+") do
+      if line:find("line inside string", 1, true) then
+        guide_line = line
+        break
+      end
+    end
+    T.assert_true(guide_line ~= nil, "missing multiline string line in capture")
+    local before_guide = guide_line:match("^(.-)▏")
+    T.assert_true(before_guide ~= nil, "missing indent guide char on multiline string line: " .. guide_line)
+    T.assert_true(before_guide:find("38;2;56;56;56", 1, true) ~= nil, "indent guide inside multiline string was not colored #383838: " .. guide_line)
+  end)
+end)
+
+T.test("UI: markdown smart newline continues bullets, numbers, checkboxes, and exits empty items", function()
+  with_kak_session(function(s)
+    local md_file = s.tmp .. "/proj/notes.md"
+    local mf = assert(io.open(md_file, "w"))
+    mf:write("")
+    mf:close()
+    s.send("':' 'edit " .. md_file .. "' Enter")
+    T.sleep(0.25)
+
+    -- Type bullet list, press Enter to continue, Enter again on empty bullet to exit,
+    -- then numbered list 1. -> 2., then empty exit, then checkbox - [x] -> - [ ], then empty exit.
+    s.send("i '-' Space 'a' Enter 'b' Enter Enter '1' '.' Space 'f' 'i' 'r' 's' 't' Enter 's' 'e' 'c' 'o' 'n' 'd' Enter Enter '-' Space '[' 'x' ']' Space 'd' 'o' 'n' 'e' Enter 'n' 'e' 'x' 't' Enter Enter Escape")
+    T.sleep(0.25)
+    s.send("':' 'w' Enter")
+
+    local expected = "- a\n- b\n\n1. first\n2. second\n\n- [x] done\n- [ ] next\n\n"
+    local ok, raw = T.wait_until(2.5, 0.05, function()
+      local c = T.read_file(md_file) or ""
+      return c == expected, c
+    end)
+    T.assert_true(ok, string.format("markdown smart newline mismatch;\nexpected:\n%q\ngot:\n%q", expected, tostring(raw)))
+  end)
 end)
 
 return T.run("Headless UI / E2E Tests")

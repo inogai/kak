@@ -616,4 +616,70 @@ T.test("lua/yazi: herdr chooser-file result returns chosen files to Kakoune", fu
   T.exec("rm -rf " .. T.sh_quote(tmp))
 end)
 
+T.test("lua/markdown: smart list newline continues bullets, numbers, checkboxes, quotes, and exits empty items", function()
+  local md = require("markdown")
+  local act, txt
+
+  -- Unordered bullets
+  act, txt = md.next_list_action("- first item")
+  T.assert_eq(act, "insert")
+  T.assert_eq(txt, "- ")
+
+  act, txt = md.next_list_action("  * nested item")
+  T.assert_eq(act, "insert")
+  T.assert_eq(txt, "  * ")
+
+  act, txt = md.next_list_action("- ")
+  T.assert_eq(act, "clear")
+
+  act, txt = md.next_list_action("  +   ")
+  T.assert_eq(act, "clear")
+
+  -- Ordered lists auto-increment
+  act, txt = md.next_list_action("1. one")
+  T.assert_eq(act, "insert")
+  T.assert_eq(txt, "2. ")
+
+  act, txt = md.next_list_action("  9) nine")
+  T.assert_eq(act, "insert")
+  T.assert_eq(txt, "  10) ")
+
+  act, txt = md.next_list_action("3. ")
+  T.assert_eq(act, "clear")
+
+  -- Checkboxes continue unchecked and exit when empty
+  act, txt = md.next_list_action("- [x] done")
+  T.assert_eq(act, "insert")
+  T.assert_eq(txt, "- [ ] ")
+
+  act, txt = md.next_list_action("  * [X] also done")
+  T.assert_eq(act, "insert")
+  T.assert_eq(txt, "  * [ ] ")
+
+  act, txt = md.next_list_action("- [ ] ")
+  T.assert_eq(act, "clear")
+
+  -- Blockquotes + nested lists inside blockquotes
+  act, txt = md.next_list_action("> - quoted item")
+  T.assert_eq(act, "insert")
+  T.assert_eq(txt, "> - ")
+
+  act, txt = md.next_list_action("> - ")
+  T.assert_eq(act, "clear")
+
+  act, txt = md.next_list_action("> plain quote")
+  T.assert_eq(act, "insert")
+  T.assert_eq(txt, "> ")
+
+  act, txt = md.next_list_action("> ")
+  T.assert_eq(act, "clear")
+
+  -- Plain text / heading untouched
+  act, txt = md.next_list_action("# Heading")
+  T.assert_eq(act, "none")
+
+  act, txt = md.next_list_action("plain paragraph")
+  T.assert_eq(act, "none")
+end)
+
 return T.run("Unit & Contract Tests")

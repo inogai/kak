@@ -82,7 +82,7 @@ set-face global StatusLineValue rgb:f6c177,rgb:181818
 set-face global StatusCursor rgb:181818,rgb:ff8787
 set-face global Prompt rgb:f3a580,rgb:181818+b
 set-face global MatchingChar rgb:66b395,rgb:364e44+b
-set-face global Whitespace rgb:383838,rgb:202020
+set-face global Whitespace rgb:383838+f
 set-face global BufferPadding rgb:303030,rgb:202020
 
 # Rainbow delimiters (from Moegi Dark VSCode editorBracketHighlight)
