@@ -88,17 +88,21 @@ T.test("kakrc: reload guard, lsp.kak, and treesitter.kak load before moegi", fun
     "lsp.kak and treesitter.kak must be sourced before colorscheme moegi")
 end)
 
-T.test("yazi-config: Moegi theme.toml and yazi.toml exist with expected sections", function()
+T.test("yazi-config: Moegi theme.toml, yazi.toml, and keymap.toml exist with expected sections", function()
   local theme = T.read_file(ROOT .. "/.kak/yazi-config/theme.toml")
   local cfg = T.read_file(ROOT .. "/.kak/yazi-config/yazi.toml")
+  local keymap = T.read_file(ROOT .. "/.kak/yazi-config/keymap.toml")
   T.assert_true(theme ~= nil, "missing .kak/yazi-config/theme.toml")
   T.assert_true(cfg ~= nil, "missing .kak/yazi-config/yazi.toml")
+  T.assert_true(keymap ~= nil, "missing .kak/yazi-config/keymap.toml")
   T.assert_match(theme, "%[app%]")
   T.assert_match(theme, "#181818")
   T.assert_match(theme, "%[mgr%]")
   T.assert_match(theme, "syntect_theme")
   T.assert_match(theme, "%[mode%]")
   T.assert_match(cfg, "show_hidden%s*=%s*true")
+  T.assert_match(keymap, "<Esc>")
+  T.assert_match(keymap, "quit")
 end)
 
 -- Direct in-process unit tests for LuaJIT modules

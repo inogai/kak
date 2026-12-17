@@ -352,8 +352,8 @@ T.test("UI: <space> e opens Yazi modal floating pane and q closes in < 1.5s", fu
     T.sleep(0.15)
 
     local t0 = T.now()
-    local sk_rc, sk_out = s.tmux("send-keys -t " .. fpid .. " q")
-    T.assert_eq(sk_rc, 0, "send-keys q failed: " .. tostring(sk_out))
+    local sk_rc, sk_out = s.tmux("send-keys -t " .. fpid .. " Escape")
+    T.assert_eq(sk_rc, 0, "send-keys Escape failed: " .. tostring(sk_out))
     local closed = T.wait_until(3.0, 0.05, function()
       return not s.has_floating_pane() and s.pane_count() == 1, nil
     end)
@@ -361,7 +361,7 @@ T.test("UI: <space> e opens Yazi modal floating pane and q closes in < 1.5s", fu
 
     if not closed then
       local _, fscreen = s.tmux("capture-pane -t " .. fpid .. " -p")
-      error("Yazi floating pane did not close after pressing q; pane:\n" .. tostring(fscreen))
+      error("Yazi floating pane did not close after pressing Escape; pane:\n" .. tostring(fscreen))
     end
     T.assert_lt(elapsed, 1.5, "Yazi took too long to close (elapsed=" .. string.format("%.2fs", elapsed) .. ")")
 
